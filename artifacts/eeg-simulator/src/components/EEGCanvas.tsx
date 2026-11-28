@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Montage, isAux } from '../utils/montages';
-import type { SimSettings } from '../utils/simTypes';
+import type { SimSettings, Sensitivity } from '../utils/simTypes';
 import { commonAverage, computeChannelVoltage } from '../utils/computeChannel';
 import { markRowSizes, markRows, markRowSigns, markBlocks } from '../utils/markRows';
 import { SimulationSource } from '../engine/adapter';
@@ -93,6 +93,10 @@ type EEGCanvasProps = {
    * "dont put it in the corners (have a 10% margin)"); after three pages it is full anyway.
    */
   pageInterest?: string;
+  /** A mark on the trace (arrow, box or its name) was clicked or tapped: open that pattern's information. */
+  onMarkClick?: (patternId: string) => void;
+  /** A two-finger pinch on the trace chose this sensitivity (canvasPointer). */
+  onSetSensitivity?: (s: Sensitivity) => void;
 };
 
 /**
@@ -137,8 +141,11 @@ function lowerBound(arr: number[], value: number): number {
 export function EEGCanvas({
   montage, settings,
   theme, showAnnotations, showArtifactList, showStateLabel, isFrozen, setIsFrozen,
-  dataBuffer, timeBuffer, graphHover = true, freshPageKey, onFreshPage, onPageFull, pageInterest,
+  dataBuffer, timeBuffer, graphHover = true, freshPageKey, onFreshPage, onPageFull, pageInterest, onMarkClick, onSetSensitivity,
 }: EEGCanvasProps) {
+  // Where each mark was drawn on the last frame, in CSS px, so a click or tap can find
+  // the one under it (owner, 2026-11-29: "tap a mark to learn it").
+  const markHitsRef = useRef<{ x0: number; y0: number; x1: number; y1: number; id: string; tag: boolean }[]>([]);
   const canvasRef    = useRef<HTMLCanvasElement>(null);
   // The canvas's size in CSS pixels, and the backing store's scale to it (see resize).
   const cssSizeRef = useRef({ w: 1, h: 1, sx: 1, sy: 1 });
@@ -273,6 +280,7 @@ export function EEGCanvas({
   // Hover, highlight, the caliper, the measuring box and the keyboard (canvasPointer.ts).
   const pointer = useCanvasPointer({
     canvasRef, montage, settingsRef, frozenRef, elapsedRef, isFrozen, setIsFrozen, graphHover,
+    markHitsRef, onMarkClick, onSetSensitivity,
   });
 
   // The engine and each sample's raw electrode voltages outlive a montage change.
@@ -632,6 +640,8 @@ export function EEGCanvas({
       // 5b. Annotations: the per-event marks. (A top-left legend of one sentence per
       // active pattern used to sit here; the owner removed it, 2026-11-26, since the
       // info panel carries those explanations.)
+      const hits = markHitsRef.current;
+      hits.length = 0;
       if (annotationsRef.current) {
         // Arrows. Every artifact and sleep graphoelement the engine reports
         // (ArtifactMark) gets one on each row it is large on in this montage, at
@@ -702,6 +712,7 @@ export function EEGCanvas({
             if (block >= 0 && drawnLabels.some(b => b.text === text && b.block === block
               && Math.abs((b.x0 + b.x1) / 2 - x) < LABEL_EVERY_S * pxPerSec)) return;
             drawnLabels.push(box);
+            hits.push({ x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, id: pid, tag: true });
             ctx.fillStyle = currentTheme.overlayBg;
             ctx.fillRect(box.x0, box.y0, textW + 2 * padX, tagH);
             ctx.fillStyle = currentTheme.overlayText;
@@ -775,6 +786,7 @@ export function EEGCanvas({
             const dir = y <= traceY(centerY, data[j0], pxPerUV) ? -1 : 1;
             const tip = y + dir * 5 * k, tail = y + dir * 22 * k;
             drawnMarks++;
+            hits.push({ x0: x - 6, y0: Math.min(tip, tail), x1: x + 6, y1: Math.max(tip, tail), id: pid, tag: false });
             ctx.strokeStyle = color;
             ctx.fillStyle = color;
             ctx.lineWidth = 1.6 * k;
@@ -951,7 +963,7 @@ export function EEGCanvas({
             spelled out while frozen — that is the only time it applies. */}
         {isFrozen && (
           <div className="ui-material flex items-center min-h-9 pointer-coarse:min-h-11 px-3 py-1 rounded-full border border-ui-sep text-[11px] pointer-coarse:text-[12px] leading-snug text-ui-text shadow-[0_2px_10px_rgba(0,0,0,0.12)]">
-            <span className="pointer-coarse:hidden">Click two points or drag a box to measure · ← → page back and forward · Esc clears · Space resumes</span>
+            <span className="pointer-coarse:hidden">Click two points or drag a box to measure · ← → page back and forward · Esc clears · Space resumes · ? all shortcuts</span>
             <span className="hidden pointer-coarse:inline">Tap two points or drag a box to measure · ‹ › page through the record</span>
           </div>
         )}

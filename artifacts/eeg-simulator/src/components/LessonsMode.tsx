@@ -6,6 +6,7 @@ import { LESSONS, type LessonView } from '../utils/lessons';
 import type { Montage } from '../utils/montages';
 import { setClickedChannels } from '../utils/highlightStore';
 import { cn } from '@/lib/utils';
+import { useEscape } from '../utils/escapeKey';
 
 type LessonsModeProps = {
   onClose: () => void;
@@ -36,13 +37,9 @@ export function LessonsMode({ onClose, showView, montage }: LessonsModeProps) {
     montage.channels.forEach((ch, i) => { if (view.look.includes(ch.label)) rows.add(i); });
     setClickedChannels(rows);
   }, [view, montage]);
-  useEffect(() => () => setClickedChannels(new Set()), []);
+  // Leaving puts the reader's own highlighted rows back (App exitMode), so no clearing here.
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useEscape(onClose);
 
   const goLesson = (i: number) => { setLessonIndex(i); setViewIndex(0); };
 

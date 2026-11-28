@@ -5,6 +5,8 @@ import { Brain, CheckCircle2, XCircle } from 'lucide-react';
 import { PATTERN_BY_ID, PATTERN_CATEGORIES } from '../utils/patterns';
 import { quizPage, effective } from '../utils/toggleRules';
 import { cn } from '@/lib/utils';
+import { useEscape } from '../utils/escapeKey';
+import { haptic } from '../utils/haptics';
 
 /**
  * Not asked: what cannot be seen on the one page a question records (it was 4 s until
@@ -87,12 +89,9 @@ export function QuizMode({ onClose, setActivePatterns, setFreeze, newPage, pageF
     return () => { setFreeze(false); setReveal(false); };
   }, []);
 
-  // Esc leaves the quiz from any phase; unmounting runs the cleanup above.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  // Esc leaves the quiz from any phase, unless a measurement or a panel above takes
+  // it first (utils/escapeKey.ts); unmounting runs the cleanup above.
+  useEscape(onClose);
 
   const handleGuess = (opt: string) => {
     setSelectedOption(opt);
@@ -103,6 +102,7 @@ export function QuizMode({ onClose, setActivePatterns, setFreeze, newPage, pageF
     if (opt === currentPatternId) {
       setScore(s => s + 1);
     }
+    haptic(opt === currentPatternId ? 'success' : 'error');
   };
 
   const questionNo = questionPhase === 'result' ? total : total + 1;

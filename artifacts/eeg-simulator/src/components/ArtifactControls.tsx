@@ -16,7 +16,7 @@ import type { ArtifactParams, EmgRegion } from '../utils/simTypes';
 import type { LiveArtifacts } from '../engine/engine';
 import { POP_TARGET_ANY } from '../utils/simTypes';
 import { electrodePositions3D } from '../utils/electrodePositions3D';
-import { ALL_ELECTRODES } from '../utils/montages';
+import { ALL_ELECTRODES, MONTAGES } from '../utils/montages';
 
 /** Same list the leadfield is built from, so every selectable electrode exists in the engine. */
 const ELECTRODES = Object.keys(electrodePositions3D);
@@ -51,14 +51,31 @@ export function Slider({
   );
 }
 
+/**
+ * The scalp electrodes the montage on screen draws from, where a disconnection
+ * shows. The ears (A1/A2) are left out: in most montages no row uses them, and
+ * where one does (ear reference), losing it changes every row on that side rather
+ * than flattening any, which is a different lesson from a flat channel.
+ */
+const scalpElectrodesOnPage = (montageId: string): string[] => {
+  const used = new Set<string>();
+  for (const ch of MONTAGES[montageId]?.channels ?? []) {
+    used.add(ch.active);
+    if (ch.reference) used.add(ch.reference);
+  }
+  return ELECTRODES.filter(e => used.has(e) && e !== 'A1' && e !== 'A2');
+};
+
 export function ArtifactControls({
-  id, params, update, live = null,
+  id, params, update, live = null, montageId,
 }: {
   id: string;
   params: ArtifactParams;
   update: (patch: Partial<ArtifactParams>) => void;
   /** What the artifacts are doing now; under a recording level the controls follow it. */
   live?: LiveArtifacts | null;
+  /** The montage on screen: a random disconnection picks an electrode it shows. */
+  montageId: string;
 }) {
   const lv = live?.level ? live : null;
   const wrap = (children: React.ReactNode) => (
@@ -165,17 +182,28 @@ export function ArtifactControls({
             </Button>
           )}
           {/* Disconnection: contact breaks (one pop) and the channel goes flat until
-              reattached — a different finding from a pop, hence its own button. */}
-          <Button variant={!targeted ? 'outline' : isDetached ? 'tinted' : 'destructive'} size="sm" className="w-full"
-            disabled={!targeted}
-            onClick={() =>
-              setDetached(isDetached ? detached.filter(n => n !== target) : [...detached, target])
-            }
-          >
-            {!targeted ? 'Pick an electrode to disconnect'
-              : isDetached ? `Reattach ${target}`
-              : `Disconnect ${target} (pop, then flat)`}
-          </Button>
+              reattached — a different finding from a pop, hence its own button. With
+              "any electrode", one of the attached electrodes on the page is chosen at
+              random, in one step (owner, 2026-11-29: "a direct random disconnect button"). */}
+          {targeted ? (
+            <Button variant={isDetached ? 'tinted' : 'destructive'} size="sm" className="w-full"
+              onClick={() =>
+                setDetached(isDetached ? detached.filter(n => n !== target) : [...detached, target])
+              }
+            >
+              {isDetached ? `Reattach ${target}` : `Disconnect ${target} (pop, then flat)`}
+            </Button>
+          ) : (() => {
+            const candidates = scalpElectrodesOnPage(montageId).filter(n => !detached.includes(n));
+            return (
+              <Button variant="destructive" size="sm" className="w-full"
+                disabled={candidates.length === 0}
+                onClick={() => setDetached([...detached, candidates[Math.floor(Math.random() * candidates.length)]])}
+              >
+                {candidates.length === 0 ? 'Every electrode on the page is detached' : 'Disconnect random electrode (pop, then flat)'}
+              </Button>
+            );
+          })()}
           {detached.length > 0 && (
             <div className="space-y-1">
               <Caption>Detached</Caption>

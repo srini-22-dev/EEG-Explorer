@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import type { PatientState } from '../utils/simTypes';
+import type { Montage } from '../utils/montages';
+import { setClickedChannels } from '../utils/highlightStore';
 
 type TutorialStep = {
   title: string;
@@ -8,6 +10,8 @@ type TutorialStep = {
   state?: PatientState;
   patterns?: string[];
   montage?: string;
+  /** The rows the text is about, lit as the lessons light theirs (owner, 2026-11-29). */
+  look?: string[];
 };
 
 const STEPS: TutorialStep[] = [
@@ -29,28 +33,34 @@ const STEPS: TutorialStep[] = [
     desc: "In an awake, relaxed patient with the eyes closed, the Posterior Dominant Rhythm (alpha, 8-13 Hz) is largest over the occipital leads: O1-A1 and O2-A2 in this ear-referenced montage. Watch the eyes open on command (an upward sweep on the frontopolar rows): the alpha attenuates while they are open and returns once they close (a smaller downward sweep). That reactivity is what identifies it as the PDR.",
     state: 'awake',
     patterns: ['eye-opening'],
-    montage: 'reference-ipsi'
+    montage: 'reference-ipsi',
+    look: ['O1-A1', 'O2-A2'],
   },
   {
     title: "Recognizing Artifacts",
     desc: "Eye blinks create large slow deflections in the frontal leads (Fp1/Fp2) due to the corneoretinal dipole.",
     state: 'awake',
     patterns: ['blink'],
-    montage: 'bipolar-ap'
+    montage: 'bipolar-ap',
+    look: ['Fp1-F3', 'Fp2-F4', 'Fp1-F7', 'Fp2-F8'],
   },
   {
     title: "Sleep Stages: N2",
     desc: "As the patient falls deeper into sleep, N2 brings K-complexes — large, frontally maximal waves seen on every chain — and sleep spindles, 11-16 Hz bursts maximal over the central regions.",
     state: 'n2',
     patterns: ['k-complex', 'spindles'],
-    montage: 'bipolar-ap'
+    montage: 'bipolar-ap',
+    // The frontocentral rows: K-complexes are frontally maximal, spindles central.
+    look: ['F3-C3', 'F4-C4', 'Fz-Cz', 'Cz-Pz'],
   },
   {
     title: "Abnormal Patterns",
     desc: "Notice the phase reversal at T3. In a bipolar montage, spikes pointing at each other indicate the source of the electrical discharge.",
     state: 'awake',
     patterns: ['focal-spikes-lt'],
-    montage: 'bipolar-ap'
+    montage: 'bipolar-ap',
+    // The two links that share T3, whose deflections point at each other.
+    look: ['F7-T3', 'T3-T5'],
   }
 ];
 
@@ -59,9 +69,11 @@ type TutorialModeProps = {
   setPatientState: (s: PatientState) => void;
   setActivePatterns: (p: Set<string>) => void;
   setMontageId: (m: string) => void;
+  /** The montage on screen, to find the rows a step lights; indices are per montage. */
+  montage: Montage;
 };
 
-export function TutorialMode({ onClose, setPatientState, setActivePatterns, setMontageId }: TutorialModeProps) {
+export function TutorialMode({ onClose, setPatientState, setActivePatterns, setMontageId, montage }: TutorialModeProps) {
   const [stepIndex, setStepIndex] = useState(0);
   
   useEffect(() => {
@@ -70,6 +82,15 @@ export function TutorialMode({ onClose, setPatientState, setActivePatterns, setM
     if (step.patterns) setActivePatterns(new Set(step.patterns));
     if (step.montage) setMontageId(step.montage);
   }, [stepIndex]);
+
+  // Light the step's rows once its montage is the one on screen. Leaving the tutorial
+  // puts the reader's own highlights back (App exitMode).
+  useEffect(() => {
+    const look = STEPS[stepIndex].look ?? [];
+    const rows = new Set<number>();
+    montage.channels.forEach((ch, i) => { if (look.includes(ch.label)) rows.add(i); });
+    setClickedChannels(rows);
+  }, [stepIndex, montage]);
   
   const step = STEPS[stepIndex];
   

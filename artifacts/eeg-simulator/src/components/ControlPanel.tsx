@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { Group, Row, IconTile, Caption, Segmented, Chip, Range, InfoButton } from '@/components/ui/ios';
-import { ChevronRight, Download, MonitorPlay, Brain, GraduationCap, Search, XCircle } from 'lucide-react';
+import { ChevronRight, Download, MonitorPlay, Brain, GraduationCap, Search, Share, XCircle } from 'lucide-react';
 import { MONTAGES } from '../utils/montages';
 import type { PatientState, IctalParams, IctalParamsMap, ArtifactParams, PatternOptions } from '../utils/simTypes';
 import { POSTS_SMALLER_DEFAULT, POSTS_ONE_SIDE_DEFAULT } from '../utils/simTypes';
@@ -61,6 +61,8 @@ type Props = {
   /** The toggle whose information panel is open, and how to open (or close) one. */
   infoId: string | null;
   onShowInfo: (id: string | null) => void;
+  /** Share or copy a link that opens this page (utils/pageLink.ts). */
+  onShareLink: () => void;
 };
 
 const FOCAL_ICTAL_IDS = new Set<string>(['focal-temporal-ictal', 'focal-frontal-ictal']);
@@ -115,7 +117,7 @@ export function ControlPanel({
   showRightSpectrum, setShowRightSpectrum,
   setQuizMode, setTutorialMode, setLessonsMode,
   dataBuffer, timeBuffer,
-  infoId, onShowInfo,
+  infoId, onShowInfo, onShareLink,
 }: Props) {
   // Track which pattern categories are expanded
   const [openCats, setOpenCats] = useState<Set<string>>(new Set(['artifacts']));
@@ -457,6 +459,7 @@ export function ControlPanel({
                               params={artifactParams}
                               update={updateArtifactParams}
                               live={live}
+                              montageId={montageId}
                             />
                           </div>
                         )}
@@ -515,7 +518,11 @@ export function ControlPanel({
         </Group>
 
         {/* ── Export ── */}
-        <Group title="Export" plain>
+        <Group title="Share and export" plain
+          footer="The link opens this montage, stage, patterns, sensitivity, speed and filters, on a freshly generated patient.">
+          <Button variant="default" size="sm" className="w-full mb-2" onClick={onShareLink}>
+            <Share /> Share link to this page
+          </Button>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="tinted" size="sm" onClick={() => exportCSV(dataBuffer.current, timeBuffer.current, MONTAGES[montageId])}>
               <Download /> CSV

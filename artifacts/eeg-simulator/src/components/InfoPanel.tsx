@@ -7,6 +7,7 @@ import { PATTERN_GALLERY } from '../utils/patternGallery';
 import { MONTAGES } from '../utils/montages';
 import { CONDITION_LEVELS, RECIPES } from '../utils/recordingConditions';
 import { NOTCH_HZ, type ConditionLevel } from '../utils/simTypes';
+import { useEscape } from '../utils/escapeKey';
 
 /**
  * The information panel for one toggle (owner, 2026-11-16): its name, an example
@@ -104,14 +105,12 @@ export function InfoPanel({ id, onClose, conditions, sheet = false }: {
       if (!el || ref.current?.contains(el) || el.closest(`[${INFO_TRIGGER_ATTR}]`)) return;
       onClose();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
+  useEscape(onClose);
 
   if (id === 'conditions' || id === 'notch') {
     return (

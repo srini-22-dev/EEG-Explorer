@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isAux, type Montage } from '../utils/montages';
-import type { SimSettings } from '../utils/simTypes';
+import { SENSITIVITY_VALUES, type Sensitivity, type SimSettings } from '../utils/simTypes';
 import { setHoverChannels, toggleClickChannel } from '../utils/highlightStore';
 import { PX_PER_MM_X, pxPerMmFromHeight, pxPerUV as calcPxPerUV, ecgScale } from '../utils/displayGeometry';
 import { buildLayout, getChannelAtY, GAP_UNITS } from './canvasLayout';
+import { FFT_BANDS } from '../utils/fftBands';
+import { haptic } from '../utils/haptics';
 
 /**
  * What the mouse and keyboard do on the trace (EEGCanvas): while running, hover and
@@ -12,7 +14,7 @@ import { buildLayout, getChannelAtY, GAP_UNITS } from './canvasLayout';
  * The render loop draws the measurements with `drawMeasureTools`.
  */
 
-type Point = { x: number, y: number, t: number, v: number };
+type Point = { x: number, y: number, t: number, v: number, isEcg: boolean };
 // Drag-to-measure (owner, 2026-11-16): while frozen, a drag draws a box whose
 // width is a duration and whose height is a voltage, read on the row the drag
 // started on. A plain click still places caliper points; the click that ends a
@@ -30,7 +32,13 @@ export type MeasureTools = {
 
 export function useCanvasPointer({
   canvasRef, montage, settingsRef, frozenRef, elapsedRef, isFrozen, setIsFrozen, graphHover,
+  markHitsRef, onMarkClick, onSetSensitivity,
 }: {
+  /** A two-finger pinch on the trace chose this sensitivity. */
+  onSetSensitivity?: (s: Sensitivity) => void;
+  /** Where the marks were drawn last frame (EEGCanvas), for a click or tap on one. */
+  markHitsRef: React.MutableRefObject<{ x0: number; y0: number; x1: number; y1: number; id: string; tag: boolean }[]>;
+  onMarkClick?: (patternId: string) => void;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   montage: Montage;
   settingsRef: React.MutableRefObject<SimSettings>;
@@ -43,6 +51,17 @@ export function useCanvasPointer({
   const tools = useRef<MeasureTools>({ points: { a: null, b: null }, drag: null, box: null }).current;
   const [hasMeasurePoints, setHasMeasurePoints] = useState(false);
   const swallowClickRef = useRef(false);
+
+  // Pinch to change sensitivity (owner, 2026-11-29), as a photo is zoomed: fingers
+  // moving apart vertically make the waves taller (fewer µV per mm), together shorter.
+  // Each 30% change in the fingers' vertical distance is one step of the top bar's
+  // list, so the page only ever shows a calibrated sensitivity the bar also offers.
+  const touchesY = useRef(new Map<number, number>()).current;
+  const pinch = useRef<{ startDist: number; startIdx: number; idx: number } | null>(null);
+  const fingerDist = () => {
+    const [a, b] = [...touchesY.values()];
+    return Math.max(40, Math.abs(a - b));
+  };
 
   // A montage change redraws the page with other rows, so the calipers go.
   useEffect(() => {
@@ -72,19 +91,52 @@ export function useCanvasPointer({
     const rect = canvasRef.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
+
+  // The mark under a point. A mark's name can always be tapped; its arrow only while
+  // the trace runs, since a frozen page is for measuring and an arrow sits a few
+  // pixels from the very peak a caliper goes on. A finger gets a wider target.
+  const markAt = (x: number, y: number): string | null => {
+    if (!onMarkClick) return null;
+    const pad = window.matchMedia?.('(pointer: coarse)').matches ? 8 : 2;
+    const hits = markHitsRef.current;
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const m = hits[i];
+      if (!m.tag && frozenRef.current) continue;
+      if (x >= m.x0 - pad && x <= m.x1 + pad && y >= m.y0 - pad && y <= m.y1 + pad) return m.id;
+    }
+    return null;
+  };
   // Pointer events, so a finger measures as a mouse does: a tap places a caliper point
   // (the click that follows it), a drag draws a box. Capturing the pointer keeps the
   // drag going when it leaves the canvas.
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     // A touch drag is not always followed by a click to swallow; a new press starts clean.
     swallowClickRef.current = false;
+    if (e.pointerType === 'touch') {
+      touchesY.set(e.pointerId, e.clientY);
+      if (touchesY.size === 2 && onSetSensitivity) {
+        tools.drag = null; // the first finger was not starting a box after all
+        const startIdx = Math.max(0, SENSITIVITY_VALUES.indexOf(settingsRef.current.sensitivity));
+        pinch.current = { startDist: fingerDist(), startIdx, idx: startIdx };
+        return;
+      }
+    }
     if (!frozenRef.current || e.button !== 0 || !canvasRef.current) return;
     canvasRef.current.setPointerCapture?.(e.pointerId);
     const { x, y } = canvasXY(e);
     const { scale, isEcg } = rowScaleAt(y, canvasRef.current.clientHeight);
     tools.drag = { x0: x, y0: y, x1: x, y1: y, scale, isEcg };
   };
-  const onMouseUp = (e?: React.MouseEvent<HTMLCanvasElement>) => {
+  const onMouseUp = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e?.pointerType === 'touch') {
+      touchesY.delete(e.pointerId);
+      if (pinch.current) {
+        // The lift that ends a pinch is not a tap.
+        swallowClickRef.current = true;
+        if (touchesY.size < 2) pinch.current = null;
+        return;
+      }
+    }
     const d = tools.drag;
     if (!d) return;
     if (e) { const { x, y } = canvasXY(e); d.x1 = x; d.y1 = y; }
@@ -99,6 +151,9 @@ export function useCanvasPointer({
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (swallowClickRef.current) { swallowClickRef.current = false; return; }
+    const at = canvasXY(e);
+    const hit = markAt(at.x, at.y);
+    if (hit) { onMarkClick!(hit); return; }
 
     if (!frozenRef.current) {
       // Not frozen: clicks toggle a persistent channel highlight instead of measuring.
@@ -127,10 +182,10 @@ export function useCanvasPointer({
     // measures a curve it did not plot. The ECG row is drawn through `ecgScale`
     // (mV, and negated, being a limb lead); `rowScaleAt` branches on it, which was
     // once the whole fix for a caliper off by ~14x and the wrong sign there.
-    const { row: closestRow, scale: clickScale } = rowScaleAt(y, h);
+    const { row: closestRow, scale: clickScale, isEcg } = rowScaleAt(y, h);
     const clickV = (y - closestRow.centerFrac * h) / clickScale;
 
-    const point = { x, y, t: clickT, v: clickV };
+    const point = { x, y, t: clickT, v: clickV, isEcg };
 
     const currentPoints = tools.points;
     if (!currentPoints.a || (currentPoints.a && currentPoints.b)) {
@@ -138,25 +193,45 @@ export function useCanvasPointer({
     } else {
       tools.points = { a: currentPoints.a, b: point };
     }
+    haptic();
     setHasMeasurePoints(!hasMeasurePoints);
   };
 
-  const onMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const onMouseMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch' && touchesY.has(e.pointerId)) {
+      touchesY.set(e.pointerId, e.clientY);
+      const p = pinch.current;
+      if (p && touchesY.size === 2) {
+        const steps = Math.round(Math.log(fingerDist() / p.startDist) / Math.log(1.3));
+        const idx = Math.min(SENSITIVITY_VALUES.length - 1, Math.max(0, p.startIdx - steps));
+        if (idx !== p.idx) {
+          p.idx = idx;
+          onSetSensitivity?.(SENSITIVITY_VALUES[idx]);
+          haptic();
+        }
+        return;
+      }
+    }
     if (tools.drag) {
       const { x, y } = canvasXY(e);
       tools.drag.x1 = x;
       tools.drag.y1 = y;
     }
-    if (!graphHover) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // A pointing hand over a mark says it can be clicked; elsewhere the class's cursor.
+    if (e.pointerType !== 'touch') {
+      const { x, y } = canvasXY(e);
+      canvas.style.cursor = !tools.drag && markAt(x, y) ? 'pointer' : '';
+    }
+    if (!graphHover) return;
     const rect = canvas.getBoundingClientRect();
     const y = e.clientY - rect.top;
     const idx = getChannelAtY(buildLayout(montage), y, canvas.clientHeight);
     setHoverChannels(idx !== null ? new Set([idx]) : new Set());
   };
 
-  const onMouseLeave = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const onMouseLeave = (e: React.PointerEvent<HTMLCanvasElement>) => {
     onMouseUp(e);
     setHoverChannels(new Set());
   };
@@ -190,20 +265,72 @@ export function useCanvasPointer({
       if (e.code === 'Space') {
         e.preventDefault();          // otherwise the page scrolls
         setIsFrozen(!frozenRef.current);
-      } else if (e.key === 'Escape' && frozenRef.current) {
+      } else if (e.key === 'Escape' && frozenRef.current && (tools.points.a || tools.box)) {
+        // Escape takes back the measurement first, and only that: the quiz or lesson
+        // docked beside the page (utils/escapeKey.ts) sees this press as handled
+        // rather than closing too, which used to throw the quiz's score away.
+        e.preventDefault();
         tools.points = { a: null, b: null };
         tools.box = null;
         setHasMeasurePoints(v => !v);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Capture, so a measurement on the page is cleared before any panel hears the key.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [setIsFrozen]);
 
   return {
     tools,
     handlers: { onClick, onPointerDown, onPointerUp: onMouseUp, onPointerMove: onMouseMove, onPointerLeave: onMouseLeave, onPointerCancel: onMouseLeave },
   };
+}
+
+/**
+ * What a measured interval reads as, line by line (owner, 2026-11-29: "both readings,
+ * hedged"). One interval is either a full cycle of a rhythm or the width of a single
+ * wave, and the calipers cannot know which the reader measured, so both are offered
+ * with what each assumes:
+ *  - as one cycle, 1/Δt and its band, from the same band list the spectrum panels use
+ *    (utils/fftBands.ts: each band from `lo` up to, not including, `hi`);
+ *  - as one wave, the duration range it falls in, from the IFCN glossary's definitions
+ *    (Kane et al. 2017): spike 20 to under 70 ms, sharp wave 70 to 200 ms. Outside
+ *    20–200 ms neither applies, so the line is left out.
+ * On the ECG row Δt is an R-R interval, not an EEG cycle, so only Δt and ΔV are given.
+ */
+function measureLines(dtS: number, dvText: string, isEcg: boolean): string[] {
+  const dtText = dtS >= 1 ? `${dtS.toFixed(2)} s` : `${(dtS * 1000).toFixed(0)} ms`;
+  const lines = [`Δt ${dtText} · ΔV ${dvText}`];
+  if (isEcg || dtS <= 0) return lines;
+  const hz = 1 / dtS;
+  const band = FFT_BANDS.find(b => hz >= b.lo && hz < b.hi);
+  lines.push(`as one cycle: ${hz.toFixed(1)} Hz${band ? ` · ${band.key}` : ''}`);
+  const ms = dtS * 1000;
+  if (ms >= 20 && ms < 70) lines.push('as one wave: spike range (20–70 ms)');
+  else if (ms >= 70 && ms <= 200) lines.push('as one wave: sharp-wave range (70–200 ms)');
+  return lines;
+}
+
+/** A dark label of one or more centred lines at (cx, cy), kept inside the trace area. */
+function drawLabel(ctx: CanvasRenderingContext2D, lines: string[], cx: number, cy: number, lblW: number, w: number) {
+  ctx.save();
+  ctx.font = '11px sans-serif';
+  const tw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 14;
+  const lh = 15;
+  const th = lines.length * lh + 6;
+  const x = Math.min(Math.max(cx, lblW + tw / 2 + 2), w - tw / 2 - 2);
+  ctx.fillStyle = 'rgba(15,23,42,0.88)';
+  ctx.beginPath();
+  ctx.roundRect?.(x - tw / 2, cy - th / 2, tw, th, 6);
+  if (!ctx.roundRect) ctx.rect(x - tw / 2, cy - th / 2, tw, th);
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((l, i) => {
+    ctx.fillStyle = i === 0 ? '#fff' : 'rgba(255,255,255,0.78)';
+    ctx.fillText(l, x, cy - th / 2 + 3 + lh * (i + 0.5));
+  });
+  ctx.restore();
 }
 
 /** Draw the measurements: the drag box (the one being drawn, else the last one kept) and the caliper. */
@@ -223,23 +350,13 @@ export function drawMeasureTools(
     ctx.setLineDash([4, 3]);
     ctx.strokeRect(bx, by, bw, bh);
     ctx.setLineDash([]);
-    const dtS = bw / pxPerSec;
-    const dv = bh / mbox.scale;
-    const dtText = dtS >= 1 ? `${dtS.toFixed(2)} s` : `${(dtS * 1000).toFixed(0)} ms`;
-    const dvText = mbox.isEcg ? `${dv.toFixed(2)} mV` : `${dv.toFixed(1)} µV`;
-    const text = `Δt ${dtText} · ΔV ${dvText}${dtS > 0 ? ` · ${(1 / dtS).toFixed(1)} Hz` : ''}`;
-    ctx.font = '11px sans-serif';
-    const tw = ctx.measureText(text).width + 12;
-    // Above the box, unless that is under the freeze button's hint at the top.
-    const ly = by > 64 ? by - 12 : by + bh + 12;
-    const lx = Math.min(Math.max(bx + bw / 2, lblW + tw / 2 + 2), w - tw / 2 - 2);
-    ctx.fillStyle = 'rgba(15,23,42,0.85)';
-    ctx.fillRect(lx - tw / 2, ly - 10, tw, 20);
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, lx, ly);
     ctx.restore();
+    const dv = bh / mbox.scale;
+    const lines = measureLines(bw / pxPerSec, mbox.isEcg ? `${dv.toFixed(2)} mV` : `${dv.toFixed(1)} µV`, mbox.isEcg);
+    const half = (lines.length * 15 + 6) / 2;
+    // Above the box, unless that is under the freeze button's hint at the top.
+    const ly = by - half - 4 > 52 ? by - half - 4 : by + bh + half + 4;
+    drawLabel(ctx, lines, bx + bw / 2, ly, lblW, w);
   }
   if (frozen) {
     const { a, b } = tools.points;
@@ -263,18 +380,10 @@ export function drawMeasureTools(
 
       const dt = Math.abs(b.t - a.t);
       const dv = Math.abs(b.v - a.v);
-      const freq = dt > 0 ? (1 / dt).toFixed(1) : '0';
-      const text = `${(dt * 1000).toFixed(0)} ms | ${dv.toFixed(1)} µV | ${freq} Hz`;
-
-      const midX = (a.x + b.x) / 2;
-      const midY = (a.y + b.y) / 2 - 15;
-      const tw = ctx.measureText(text).width + 12;
-
-      ctx.fillStyle = 'rgba(0,0,0,0.8)';
-      ctx.fillRect(midX - tw/2, midY - 10, tw, 20);
-      ctx.fillStyle = '#fff';
-      ctx.textAlign = 'center';
-      ctx.fillText(text, midX, midY);
+      // Volts are read on the row of the first point; so is whether it is the ECG.
+      const lines = measureLines(dt, a.isEcg ? `${dv.toFixed(2)} mV` : `${dv.toFixed(1)} µV`, a.isEcg);
+      const half = (lines.length * 15 + 6) / 2;
+      drawLabel(ctx, lines, (a.x + b.x) / 2, (a.y + b.y) / 2 - half - 6, lblW, w);
     }
   }
 }

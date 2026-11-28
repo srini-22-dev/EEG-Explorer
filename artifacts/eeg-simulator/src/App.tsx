@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useEffect, Suspense, lazy } from 'react';
 import { ControlPanel } from './components/ControlPanel';
 import { TopBar, RecordingList } from './components/TopBar';
 import { InfoPanel } from './components/InfoPanel';
@@ -11,7 +11,7 @@ import type {
   SimSettings, PatientState, IctalParams, IctalParamsMap, ArtifactParams, PatternOptions, Speed, Sensitivity, FilterSettings,
   ConditionLevel,
 } from './utils/simTypes';
-import { applyLevel, isEdited, type AppliedLevel } from './utils/recordingConditions';
+import { applyLevel, isEdited, RECIPES, type AppliedLevel } from './utils/recordingConditions';
 import { useLiveArtifacts } from './utils/liveArtifacts';
 import { defaultIctalParamsMap, defaultArtifactParams, POSTS_SMALLER_DEFAULT, POSTS_ONE_SIDE_DEFAULT, DEFAULT_FILTERS } from './utils/simTypes';
 import { EEGTheme } from './utils/themes';
@@ -24,6 +24,9 @@ import { Activity, Brain, ChevronRight, GraduationCap, MonitorPlay, SlidersHoriz
 import { Sheet, Group, Row, IconTile, CloseButton } from '@/components/ui/ios';
 import { useAppearance, useLayoutMode } from './utils/uiTheme';
 import { PX_PER_MM_X } from './utils/displayGeometry';
+import { SENSITIVITY_VALUES } from './utils/simTypes';
+import { getHighlightState, setClickedChannels } from './utils/highlightStore';
+import { pageLink, readPageLink, clearPageLink, sharePage } from './utils/pageLink';
 
 // Both panels are optional and both drag in a large dependency that the trace
 // display itself never touches — three/fiber/drei for the head, recharts for the
@@ -41,24 +44,68 @@ const PanelLoading = ({ label }: { label: string }) => (
     Loading {label}…
   </div>
 );
+
+const defaultPatternOptions = (): PatternOptions => ({ postsForm: 'singles', focalPlacement: 'under', seizureMuscle: true, kcSpindle: 'sometimes', sixHzForm: 'fold', breachSite: 'C4', breachSites: ['C4'], pos146Sides: 'shifting', postsSmallerPct: POSTS_SMALLER_DEFAULT, postsOneSidePct: POSTS_ONE_SIDE_DEFAULT });
+
+/** The teaching modes. One at a time: starting one while another runs replaces it. */
+type TeachingMode = 'tutorial' | 'quiz' | 'lessons';
+
+/**
+ * Everything a teaching mode may change about the recording, saved when the first
+ * mode starts and put back when the last one ends (owner, 2026-11-29: "the teaching
+ * state should be independent of the normal viewing state"). Viewing preferences
+ * (paper, interface, panels, annotation switches) are not here: they are the
+ * reader's, not the page's, and carry through.
+ */
+type ReadingSnapshot = {
+  montageId: string; speed: Speed; sensitivity: Sensitivity; filters: FilterSettings;
+  toggles: ToggleState; ictalParams: IctalParamsMap; artifactParams: ArtifactParams;
+  conditions: ConditionLevel; appliedLevel: AppliedLevel; showResp: boolean;
+  patternOptions: PatternOptions; clickedChannels: Set<number>;
+};
+
 export default function App() {
-  const [montageId,    setMontageId]    = useState<string>('bipolar-ap');
-  const [speed,        setSpeed]        = useState<Speed>(30);
-  const [sensitivity,  setSensitivity]  = useState<Sensitivity>(7);
+  // A page opened from a shared link (utils/pageLink.ts) starts as that page.
+  const [linked] = useState(readPageLink);
+  useEffect(() => { if (linked) clearPageLink(); }, [linked]);
+  const [montageId,    setMontageId]    = useState<string>(linked?.montageId ?? 'bipolar-ap');
+  const [speed,        setSpeed]        = useState<Speed>(linked?.speed ?? 30);
+  const [sensitivity,  setSensitivity]  = useState<Sensitivity>(linked?.sensitivity ?? 7);
   // One object, replaced whole on each change: the engine short-circuits on an
   // unchanged reference (Engine.setFilters).
-  const [filters,      setFilters]      = useState<FilterSettings>(DEFAULT_FILTERS);
+  const [filters,      setFilters]      = useState<FilterSettings>(linked?.filters ?? DEFAULT_FILTERS);
   // The background state and the toggles are one value, changed only through the
   // rule functions in utils/toggleRules.ts. That is what keeps a contradictory page
   // (a blink in REM, lambda waves with the eyes closed) from being reachable.
-  const [toggles, setToggles] = useState<ToggleState>(() => initialToggles('awake'));
+  const [toggles, setToggles] = useState<ToggleState>(() => linked?.toggles ?? initialToggles('awake'));
+
+  // A brief note at the top of the page, with Undo for the actions that replace a lot
+  // at once (owner, 2026-11-29): Clear All, a disconnection and a recording level.
+  // One at a time, offered for a few seconds.
+  const [undo, setUndo] = useState<{ text: string; run?: () => void; key: number } | null>(null);
+  const offerUndo = (text: string, run?: () => void) => setUndo({ text, run, key: Date.now() });
+  const sharePageLink = async () => {
+    const result = await sharePage(pageLink({ montageId, toggles, sensitivity, speed, filters }));
+    if (result === 'copied') offerUndo('Link to this page copied');
+    else if (result === 'failed') offerUndo('Could not copy the link');
+  };
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 6000);
+    return () => clearTimeout(t);
+  }, [undo]);
   const patientState = toggles.patientState;
   const effectivePatterns = useMemo(() => effective(toggles), [toggles]);
   const setPatientState = (state: PatientState) => setToggles(prev => enterState(prev, state));
   const togglePattern = (id: string) => setToggles(prev => toggle(prev, id));
   // The streaming engine quiesces each source the moment its enabled flag drops, so
   // clearing the toggles is all a reset needs.
-  const clearAll = () => setToggles(prev => clearToggles(prev));
+  const clearAll = () => {
+    if (effectivePatterns.size === 0) return;
+    const before = toggles;
+    setToggles(clearToggles(before));
+    offerUndo(`Cleared ${effectivePatterns.size} pattern${effectivePatterns.size === 1 ? '' : 's'}`, () => setToggles(before));
+  };
   // The tutorial composes a page in the current state; the quiz shows one pattern in
   // the stage it belongs to. Both go through the same rules as a click does.
   const setTutorialPatterns = (p: Set<string>) => setToggles(prev => setPage(prev.patientState, p));
@@ -71,8 +118,15 @@ export default function App() {
   // seizures, which run independently and simultaneously, there is only ever one
   // patient's jaw, heart and mains supply.
   const [artifactParams, setArtifactParams] = useState<ArtifactParams>(defaultArtifactParams());
-  const updateArtifactParams = (patch: Partial<ArtifactParams>) =>
+  const updateArtifactParams = (patch: Partial<ArtifactParams>) => {
+    // A disconnection can be taken back: reattaching restores the contact as it was.
+    const before = artifactParams.detachedElectrodes;
+    const added = patch.detachedElectrodes?.filter(n => !before.includes(n)) ?? [];
     setArtifactParams(prev => ({ ...prev, ...patch }));
+    if (added.length > 0) {
+      offerUndo(`Disconnected ${added.join(', ')}`, () => setArtifactParams(prev => ({ ...prev, detachedElectrodes: before })));
+    }
+  };
 
   // Recording conditions (top bar). Choosing a level sets the artifact toggles and
   // settings from its recipe; what was applied is kept so a later edit by hand shows
@@ -84,6 +138,17 @@ export default function App() {
   const montage = useMemo(() => (showResp ? withResp(MONTAGES[montageId]) : MONTAGES[montageId]), [montageId, showResp]);
   const [appliedLevel, setAppliedLevel] = useState<AppliedLevel>({ level: 'none', on: [], params: {} });
   const setConditions = (level: ConditionLevel) => {
+    if (level === conditions) return;
+    // A level replaces the artifact toggles and settings with its recipe; Undo puts
+    // the page back as it was before it.
+    const before = { toggles, artifactParams, appliedLevel, conditions, showResp };
+    offerUndo(`Recording conditions: ${RECIPES[level].name}`, () => {
+      setToggles(before.toggles);
+      setArtifactParams(keepNonces(before.artifactParams));
+      setAppliedLevel(before.appliedLevel);
+      setConditionsLevel(before.conditions);
+      setShowResp(before.showResp);
+    });
     const r = applyLevel(level, toggles, artifactParams);
     setToggles(r.toggles);
     setArtifactParams(r.params);
@@ -96,22 +161,42 @@ export default function App() {
   // Also while Electrode Pop is on: its controls offer to disconnect the electrode that popped last.
   const live = useLiveArtifacts(conditions !== 'none' || effectivePatterns.has('ventilator') || effectivePatterns.has('electrode-pop'));
 
-  const [patternOptions, setPatternOptions] = useState<PatternOptions>({ postsForm: 'singles', focalPlacement: 'under', seizureMuscle: true, kcSpindle: 'sometimes', sixHzForm: 'fold', breachSite: 'C4', breachSites: ['C4'], pos146Sides: 'shifting', postsSmallerPct: POSTS_SMALLER_DEFAULT, postsOneSidePct: POSTS_ONE_SIDE_DEFAULT });
+  const [patternOptions, setPatternOptions] = useState<PatternOptions>(defaultPatternOptions);
   const updatePatternOptions = (patch: Partial<PatternOptions>) =>
     setPatternOptions(prev => ({ ...prev, ...patch }));
 
-  // A lesson view puts its page on screen: only its own toggles, in their stage
-  // (quizPage, which is what gate Step 30 checks the lesson's claims against), and
-  // the standard 7 µV/mm and 30 mm/s unless the view is about changing them. The
-  // filters, artifact settings and recording level go back to the app's defaults,
-  // as Step 30 runs them: a detached electrode or a noisy level left on from before
-  // would put something on the page the lesson does not describe.
-  const showLessonView = (view: LessonView) => {
+  // The nonces are counters the engine fires an event on whenever they change
+  // (artifactLayer), so they only ever move forward: a reset or a restore keeps the
+  // current values, or it would fire a pop or a suction nobody asked for.
+  const keepNonces = (next: ArtifactParams) => (prev: ArtifactParams): ArtifactParams =>
+    ({ ...next, manualPopNonce: prev.manualPopNonce, suctionNonce: prev.suctionNonce });
+
+  // The page every teaching mode starts from: the app's defaults, as the gate runs
+  // the lessons (Step 30) and as the quiz's exclusions were audited (double banana,
+  // 7 µV/mm, 30 mm/s). Nothing from the reader's own session reaches it: a detached
+  // electrode, a noisy level, a focus moved between electrodes or a custom seizure
+  // would put something on a teaching page that its text does not describe.
+  const applyTeachingBaseline = () => {
+    setMontageId('bipolar-ap');
+    setSpeed(30);
+    setSensitivity(7);
+    setFilters(DEFAULT_FILTERS);
+    setToggles(initialToggles('awake'));
+    setIctalParams(defaultIctalParamsMap());
+    setArtifactParams(keepNonces(defaultArtifactParams()));
     setConditionsLevel('none');
     setAppliedLevel({ level: 'none', on: [], params: {} });
-    setArtifactParams(prev => ({ ...defaultArtifactParams(), manualPopNonce: prev.manualPopNonce, suctionNonce: prev.suctionNonce }));
-    setFilters(DEFAULT_FILTERS);
-    setToggles(() => quizPage(view.patterns));
+    setShowResp(false);
+    setPatternOptions(defaultPatternOptions());
+    setClickedChannels(new Set());
+  };
+
+  // A lesson view puts its page on screen: the baseline, then only its own toggles,
+  // in their stage (quizPage, which is what gate Step 30 checks the lesson's claims
+  // against), with the standard 7 µV/mm and 30 mm/s unless the view is about changing them.
+  const showLessonView = (view: LessonView) => {
+    applyTeachingBaseline();
+    setToggles(quizPage(view.patterns));
     setMontageId(view.montage);
     if (view.focalPlacement) updatePatternOptions({ focalPlacement: view.focalPlacement });
     setSensitivity(view.sensitivity ?? 7);
@@ -127,7 +212,11 @@ export default function App() {
   const [showSpectrum, setShowSpectrum] = useState(false);
   const [showRightSpectrum, setShowRightSpectrum] = useState(false);
   const [freezeYAxis, setFreezeYAxis] = useState(false);
-  const [quizMode, setQuizMode] = useState(false);
+  const [mode, setMode] = useState<TeachingMode | null>(null);
+  const quizMode = mode === 'quiz';
+  const tutorialMode = mode === 'tutorial';
+  const lessonsMode = mode === 'lessons';
+  const savedReading = useRef<ReadingSnapshot | null>(null);
   // Each quiz question gets a fresh page (EEGCanvas freshPageKey), and its annotations
   // once answered (owner's inbox, 2026-11-27).
   const [quizPageKey, setQuizPageKey] = useState(0);
@@ -135,8 +224,6 @@ export default function App() {
   const [quizPageFullKey, setQuizPageFullKey] = useState(-1);
   const [quizReveal, setQuizReveal] = useState(false);
   const [quizTarget, setQuizTarget] = useState<string | undefined>(undefined);
-  const [tutorialMode, setTutorialMode] = useState(false);
-  const [lessonsMode, setLessonsMode] = useState(false);
   const [isFrozen, setIsFrozen] = useState(false);
 
   const dataBuffer = useRef<number[][]>([]);
@@ -162,8 +249,48 @@ export default function App() {
   const [appearance, setAppearance] = useAppearance();
   const [sheet, setSheet] = useState<null | 'patterns' | 'recording' | 'learn'>(null);
   const closeSheet = useCallback(() => setSheet(null), []);
-  // Starting the tutorial, quiz or lessons from a sheet closes it, so the page is in view.
-  const startMode = (set: (b: boolean) => void) => (b: boolean) => { setSheet(null); set(b); };
+  // Entering a teaching mode saves the reader's recording and starts the mode from the
+  // baseline; leaving puts the recording back exactly as it was. Going straight from
+  // one mode to another keeps the first save (the reader's, not the other mode's) and
+  // starts the new one from the baseline too, so no mode inherits another's page.
+  // The trace runs live on both sides: a pause from before would hold a page the
+  // mode is not showing, and one from inside a mode holds the mode's page.
+  const enterMode = (next: TeachingMode) => {
+    setSheet(null);
+    setUndo(null); // an undo from the reader's page must not land on the mode's page
+    if (!savedReading.current) {
+      savedReading.current = {
+        montageId, speed, sensitivity, filters, toggles, ictalParams, artifactParams,
+        conditions, appliedLevel, showResp, patternOptions,
+        clickedChannels: getHighlightState().clickedChannels,
+      };
+    }
+    applyTeachingBaseline();
+    setIsFrozen(false);
+    setMode(next);
+  };
+  const exitMode = useCallback(() => {
+    const s = savedReading.current;
+    savedReading.current = null;
+    setUndo(null); // nor one from inside the mode on the restored page
+    setMode(null);
+    setIsFrozen(false);
+    if (!s) return;
+    setMontageId(s.montageId);
+    setSpeed(s.speed);
+    setSensitivity(s.sensitivity);
+    setFilters(s.filters);
+    setToggles(s.toggles);
+    setIctalParams(s.ictalParams);
+    setArtifactParams(keepNonces(s.artifactParams));
+    setConditionsLevel(s.conditions);
+    setAppliedLevel(s.appliedLevel);
+    setShowResp(s.showResp);
+    setPatternOptions(s.patternOptions);
+    setClickedChannels(s.clickedChannels);
+  }, []);
+  // The sidebar's and the Learn sheet's switches: on starts a mode, off leaves it.
+  const modeSwitch = (m: TeachingMode) => (on: boolean) => (on ? enterMode(m) : exitMode());
   const docked = quizMode || lessonsMode;
   const dockAtBottom = compact && portrait;
   // A phone held upright shows only a few seconds of true 30 mm/s paper: said on the
@@ -188,15 +315,54 @@ export default function App() {
     graphHover, setGraphHover,
     showSpectrum, setShowSpectrum,
     showRightSpectrum, setShowRightSpectrum,
-    setQuizMode: startMode(setQuizMode), setTutorialMode: startMode(setTutorialMode), setLessonsMode: startMode(setLessonsMode),
+    setQuizMode: modeSwitch('quiz'), setTutorialMode: modeSwitch('tutorial'), setLessonsMode: modeSwitch('lessons'),
     dataBuffer, timeBuffer,
     show3DPanel, setShow3DPanel,
     headOpacity, setHeadOpacity,
     brainOpacity, setBrainOpacity,
     infoId, onShowInfo: setInfoId,
+    onShareLink: sharePageLink,
   };
+  // Highlighted rows are row numbers in the montage on screen (highlightStore), so a
+  // new montage would light whatever rows now sit at those numbers: different
+  // derivations on the trace, the head and both spectra. A montage chosen from the
+  // controls starts with none (a lesson highlights its own rows by label).
+  const changeMontage = (id: string) => {
+    if (id !== montageId) setClickedChannels(new Set());
+    setMontageId(id);
+  };
+  // Keyboard (owner, 2026-11-29: "keyboard shortcut sheet"). Space, Esc and the arrows
+  // belong to the trace (canvasPointer, EEGCanvas); these are the app's: ? lists them
+  // all, M steps through the montages, + and − make the waves taller or shorter one
+  // step of the sensitivity list. Never taken from a control that types or chooses.
+  const [showKeys, setShowKeys] = useState(false);
+  const montageIds = Object.keys(MONTAGES);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (e.key === '?') { e.preventDefault(); setShowKeys(v => !v); return; }
+      if (e.key === 'm' || e.key === 'M') {
+        const i = montageIds.indexOf(montageId);
+        const next = montageIds[(i + (e.shiftKey ? -1 : 1) + montageIds.length) % montageIds.length];
+        changeMontage(next);
+        offerUndo(MONTAGES[next].name);
+        return;
+      }
+      if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
+        const i = SENSITIVITY_VALUES.indexOf(sensitivity);
+        const j = Math.min(SENSITIVITY_VALUES.length - 1, Math.max(0, i + (e.key === '+' || e.key === '=' ? -1 : 1)));
+        if (j === i) return;
+        setSensitivity(SENSITIVITY_VALUES[j]);
+        offerUndo(`Sensitivity ${SENSITIVITY_VALUES[j]} µV/mm`);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   const readingProps = {
-    montageId, setMontageId,
+    montageId, setMontageId: changeMontage,
     sensitivity, setSensitivity,
     speed, setSpeed,
     filters, setFilters,
@@ -208,10 +374,10 @@ export default function App() {
   // The quiz or the lessons, docked where the sidebar was (beside the trace), or under
   // the trace on a phone held upright: never over the page they are about.
   const dock = lessonsMode ? (
-    <LessonsMode onClose={() => setLessonsMode(false)} showView={showLessonView} montage={montage} />
+    <LessonsMode onClose={exitMode} showView={showLessonView} montage={montage} />
   ) : quizMode ? (
     <QuizMode
-      onClose={() => setQuizMode(false)}
+      onClose={exitMode}
       setActivePatterns={selectQuizPatterns}
       setFreeze={setIsFrozen}
       newPage={(target: string) => { setQuizTarget(target); setQuizPageKey(k => k + 1); }}
@@ -292,6 +458,8 @@ export default function App() {
                   onFreshPage={setQuizPageSec}
                   onPageFull={() => setQuizPageFullKey(quizPageKey)}
                   pageInterest={quizMode ? quizTarget : undefined}
+                  onMarkClick={quizMode ? undefined : setInfoId}
+                  onSetSensitivity={s => { setSensitivity(s); offerUndo(`Sensitivity ${s} µV/mm`); }}
                 />
               </Panel>
               {show3DPanel && !compact && (
@@ -330,6 +498,17 @@ export default function App() {
                 </>
               )}
             </PanelGroup>
+            {undo && (
+              <div key={undo.key} role="status" className="absolute top-2 left-1/2 -translate-x-1/2 z-30 animate-in fade-in-0 slide-in-from-top-2 duration-200">
+                <div className={`ui-material flex items-center gap-3 rounded-full border border-ui-sep shadow-[var(--ui-shadow)] pl-4 py-1 whitespace-nowrap ${undo.run ? 'pr-1' : 'pr-4 min-h-9 pointer-coarse:min-h-11'}`}>
+                  <span className="text-[13px] font-medium text-ui-text">{undo.text}</span>
+                  {undo.run && <button type="button" onClick={() => { undo.run?.(); setUndo(null); }}
+                    className="rounded-full px-3 h-7 pointer-coarse:h-9 text-[13px] font-semibold text-ui-accent hover:bg-ui-fill active:bg-ui-fill-2">
+                    Undo
+                  </button>}
+                </div>
+              </div>
+            )}
             {showRotateHint && (
               <div className="absolute left-[64px] right-2 bottom-16 z-20 flex justify-center pointer-events-none">
                 <div className="ui-material pointer-events-auto flex items-center gap-2.5 rounded-[14px] border border-ui-sep shadow-[var(--ui-shadow)] pl-3 pr-1 py-1.5 max-w-[340px]">
@@ -378,13 +557,13 @@ export default function App() {
             </Sheet>
             <Sheet open={sheet === 'learn'} onClose={closeSheet} title="Learn">
               <Group footer="Each one drives the live page: the tutorial walks through a normal record, the quiz asks what a fresh page shows, and the lessons teach how to read one.">
-                <Row icon={<IconTile color="var(--ui-green)"><MonitorPlay /></IconTile>} label="Tutorial" onClick={() => startMode(setTutorialMode)(true)}>
+                <Row icon={<IconTile color="var(--ui-green)"><MonitorPlay /></IconTile>} label="Tutorial" onClick={() => enterMode('tutorial')}>
                   <ChevronRight className="w-4 h-4 text-ui-text-3" />
                 </Row>
-                <Row icon={<IconTile color="var(--ui-purple)"><Brain /></IconTile>} label="Quiz" onClick={() => startMode(setQuizMode)(true)}>
+                <Row icon={<IconTile color="var(--ui-purple)"><Brain /></IconTile>} label="Quiz" onClick={() => enterMode('quiz')}>
                   <ChevronRight className="w-4 h-4 text-ui-text-3" />
                 </Row>
-                <Row icon={<IconTile color="var(--ui-blue)"><GraduationCap /></IconTile>} label="Lessons: how to read EEG" onClick={() => startMode(setLessonsMode)(true)}>
+                <Row icon={<IconTile color="var(--ui-blue)"><GraduationCap /></IconTile>} label="Lessons: how to read EEG" onClick={() => enterMode('lessons')}>
                   <ChevronRight className="w-4 h-4 text-ui-text-3" />
                 </Row>
               </Group>
@@ -412,12 +591,38 @@ export default function App() {
           </>
         )}
 
+        <Sheet open={showKeys} onClose={() => setShowKeys(false)} title="Keyboard shortcuts">
+          <Group title="The trace">
+            {([
+              ['Space', 'Pause or resume'],
+              ['← →', 'Page back and forward through the record (PageUp, PageDown too)'],
+              ['Esc', 'Clear the measurement, then close the top panel, then leave a lesson or the quiz'],
+            ] as const).map(([k, d]) => <Row key={k} label={d}><kbd className="font-mono text-[12px] px-2 py-0.5 rounded-[6px] bg-ui-fill text-ui-text">{k}</kbd></Row>)}
+          </Group>
+          <Group title="Reading">
+            {([
+              ['M', 'Next montage (Shift+M the previous one)'],
+              ['+  −', 'Taller or shorter waves: one step of sensitivity'],
+              ['?', 'This list'],
+            ] as const).map(([k, d]) => <Row key={k} label={d}><kbd className="font-mono text-[12px] px-2 py-0.5 rounded-[6px] bg-ui-fill text-ui-text whitespace-pre">{k}</kbd></Row>)}
+          </Group>
+          <Group title="Pointer" footer="On a phone: tap where these say click, and pinch the trace with two fingers to change sensitivity.">
+            {([
+              ['Click a row', 'Highlight it (click again to clear)'],
+              ['Paused: click two points', 'Measure time, voltage and frequency between them'],
+              ['Paused: drag', 'Measure a box: duration and height'],
+              ['Click a mark’s name', 'Open what it is'],
+            ] as const).map(([k, d]) => <Row key={k} label={k} sub={d} />)}
+          </Group>
+        </Sheet>
+
         {tutorialMode && (
           <TutorialMode
-            onClose={() => setTutorialMode(false)}
+            onClose={exitMode}
             setPatientState={setPatientState}
             setActivePatterns={setTutorialPatterns}
-            setMontageId={setMontageId}
+            setMontageId={changeMontage}
+            montage={montage}
           />
         )}
       </div>

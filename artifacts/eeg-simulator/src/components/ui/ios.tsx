@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronsUpDown, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { INFO_TRIGGER_ATTR } from '../InfoPanel';
+import { useEscape } from '../../utils/escapeKey';
 
 /** An inset grouped list: a header above, rounded cells, a footnote below. */
 export function Group({
@@ -214,12 +215,7 @@ export function Sheet({
 }) {
   const [drag, setDrag] = useState(0);
   const start = useRef<number | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  useEscape(onClose, open);
   useEffect(() => { if (!open) setDrag(0); }, [open]);
   if (!open) return null;
   const onDown = (e: React.PointerEvent) => { start.current = e.clientY; (e.target as Element).setPointerCapture?.(e.pointerId); };
