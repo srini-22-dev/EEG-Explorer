@@ -127,6 +127,19 @@ const EVICT_CHUNK = 250;
 /** Seconds from a disconnect to its electrode going flat: the pop rings out first (ArtifactLayer.setParams). */
 const DETACH_FLAT_AFTER_S = 0.8;
 
+/**
+ * Most frames drawn per second. Each frame redraws the whole page, and at the
+ * screen's own rate (74 Hz on the owner's monitor) the trace moved under 2 px a
+ * frame at 30 mm/s: the browser spent ~70% of a core drawing it (measured
+ * 2026-12-08). No samples are lost by skipping a frame: the sample count comes from
+ * the time elapsed (see `render`), so the next frame drawn catches up. 30 looked
+ * jerky to the owner (2026-12-08).
+ */
+const MAX_FPS = 45;
+
+/** Points per stroked run of a trace row (see the trace loop): 128 and 32 measured alike. */
+const TRACE_RUN = 128;
+
 /** Index of the first element >= value in a sorted array. */
 
 function lowerBound(arr: number[], value: number): number {
@@ -357,7 +370,21 @@ export function EEGCanvas({
     const totalRowUnits = layout.reduce((s, r) => s + (r.channelIndex < 0 ? GAP_UNITS : 1), 0);
     const simSource = simRef.current!;
 
+    // When the next frame is due (MAX_FPS). It advances by a whole frame interval, not
+    // to `now`, so a screen whose refresh does not divide evenly (74 Hz) still averages
+    // MAX_FPS; the 1 ms slack keeps a 60 Hz screen from missing every other due frame
+    // through timer jitter. After a stall it restarts from `now` rather than bursting.
+    let nextDrawAt = 0;
+    // Per mark, decided once (see the annotations below): whether each of its tags is
+    // shown, by row (or -2 - chain block, for a box), and the size it is drawn at.
+    // Kept per montage: a new montage has new rows, and decides afresh.
+    const labelPins = new WeakMap<object, Map<number, boolean>>();
+    const markScale = new WeakMap<object, number>();
     const render = (now: number) => {
+      if (now < nextDrawAt - 1) { rafId = requestAnimationFrame(render); return; }
+      nextDrawAt += 1000 / MAX_FPS;
+      if (nextDrawAt < now) nextDrawAt = now + 1000 / MAX_FPS;
+
       const currentSettings = settingsRef.current;
       const currentTheme = themeRef.current;
 
@@ -597,6 +624,13 @@ export function EEGCanvas({
         ctx.strokeStyle = currentTheme.traceColors[ch.group];
         ctx.lineWidth   = isHighlighted ? 2.2 : (isECG ? 1.1 : 0.9);
         let started = false;
+        // The row is stroked in runs of TRACE_RUN points, not as one path. A path of a
+        // page's ~2000 points stroked wider than one device pixel (any screen above 1x,
+        // where the backing store is scaled) costs the browser's rasteriser far more than
+        // the same points in short runs: at 2x the whole page fell from 68 to 24 frames a
+        // second with the script still at ~1 ms (measured 2026-12-01). Runs share their end
+        // points, so the line is unbroken.
+        let run = 0;
         // Spans while one of this row's electrodes was disconnected: no signal there.
         const off = [
           ...(detachSpansRef.current.get(ch.active) ?? []),
@@ -631,7 +665,10 @@ export function EEGCanvas({
           // every generator speak plain physiological sign. The ECG row is the
           // one exception to negative-up (see `scale` above / `ecgScale`).
           const y = traceY(centerY, v, scale);
-          if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+          if (!started) { ctx.moveTo(x, y); started = true; } else {
+            ctx.lineTo(x, y);
+            if (++run === TRACE_RUN) { ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y); run = 0; }
+          }
         }
         ctx.stroke();
         ctx.restore();
@@ -656,11 +693,8 @@ export function EEGCanvas({
         // size (10 px text); beyond it they shrink as sqrt(MARKS_FULL_SIZE / density),
         // so tag area falls in proportion, down to 0.6x (arrows) with text held at 8 px.
         const MARKS_FULL_SIZE = 25;
-        const k = Math.min(1, Math.max(0.6, Math.sqrt(MARKS_FULL_SIZE / Math.max(1, markDensityRef.current))));
-        const fontPx = Math.max(8, 10 * k);
-        const tagH = fontPx + 4, padX = 4 * k;
+        const kNow = Math.min(1, Math.max(0.6, Math.sqrt(MARKS_FULL_SIZE / Math.max(1, markDensityRef.current))));
         let drawnMarks = 0;
-        ctx.font = `${fontPx}px sans-serif`;
         ctx.textAlign = 'center';
         const rowOfChannel = new Map(layout.filter(r => r.channelIndex >= 0).map(r => [r.channelIndex, r]));
         // Every arrow carries its artifact's name (the owner, 2026-10-14: "all arrows
@@ -675,9 +709,54 @@ export function EEGCanvas({
         const LABEL_EVERY_S = 2;
         const blockOf = new Map<number, number>();
         { let b = 0; for (const r of layout) { if (r.channelIndex < 0) b++; else blockOf.set(r.channelIndex, b); } }
+        // A tag stays where it was first drawn for as long as it is on the page (owner,
+        // 2026-12-08: "the annotations once drawn [must] remain the position that they
+        // were drawn in"). Whether it is shown, and its size, are decided the first frame
+        // it is asked for and then kept (labelPins, markScale). Deciding afresh every frame
+        // let a tag hidden behind an older one of the same name pop in when the older
+        // scrolled off, let the density scaling resize tags as marks came and went, and
+        // let the clamps to the page edges slide tags along the trace. A tag's place comes
+        // from the sample time it points at, so it scrolls with the trace, comes in at the
+        // right edge and leaves under the channel labels as the trace does.
+        type TagReq = {
+          pins: Map<number, boolean>; key: number; text: string; pid: string;
+          x: number; ty: number; block: number; fontPx: number; padX: number; tagH: number;
+        };
+        const undecided: TagReq[] = [];
+        const tagBox = (r: TagReq) => {
+          ctx.font = `${r.fontPx}px sans-serif`;
+          const textW = ctx.measureText(r.text).width;
+          return { x0: r.x - textW / 2 - r.padX, y0: r.ty - r.tagH / 2, x1: r.x + textW / 2 + r.padX, y1: r.ty + r.tagH / 2, text: r.text, block: r.block };
+        };
+        const drawTag = (r: TagReq) => {
+          const box = tagBox(r);
+          drawnLabels.push(box);
+          if (box.x1 > lblW) hits.push({ x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, id: r.pid, tag: true });
+          ctx.fillStyle = currentTheme.overlayBg;
+          ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, r.tagH);
+          ctx.fillStyle = currentTheme.overlayText;
+          ctx.textBaseline = 'middle';
+          ctx.fillText(r.text, r.x, r.ty);
+        };
+        // A name is left off where the same name already covers that spot, or where the
+        // same name is already within LABEL_EVERY_S on that chain block.
+        const fits = (r: TagReq) => {
+          const box = tagBox(r);
+          if (drawnLabels.some(b => b.text === r.text && b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) return false;
+          return !(r.block >= 0 && drawnLabels.some(b => b.text === r.text && b.block === r.block
+            && Math.abs((b.x0 + b.x1) / 2 - r.x) < LABEL_EVERY_S * pxPerSec));
+        };
+        const label = (r: TagReq) => {
+          const shown = r.pins.get(r.key);
+          if (shown === undefined) undecided.push(r);
+          else if (shown) drawTag(r);
+        };
+        // Kept a little past the left edge so a tag wider than its event leaves under
+        // the channel labels rather than vanishing while part of it still shows.
+        const tagMarginS = 200 / pxPerSec;
         for (const m of marksRef.current) {
           if (m.span == null && m.t + m.dur > tEnd) continue; // still developing: its peak is not drawn yet
-          if (m.t + (m.span ?? 0) < tRight - winSec) continue; // scrolled off
+          if (m.t + (m.span ?? 0) < tRight - winSec - tagMarginS) continue; // scrolled off
           if (m.t < tMin) continue; // before a fresh page (freshPageKey)
           if (m.page) {
             // Named while it lasts at the page's right edge, the moment being drawn.
@@ -702,48 +781,48 @@ export function EEGCanvas({
           const pid = m.id === 'eye-closing' ? 'eye-opening' : m.id;
           const color = PATTERN_COLOR[pid] ?? currentTheme.overlayText;
           const text = m.label ?? PATTERN_BY_ID[pid]?.name ?? pid;
-          const label = (x: number, ty: number, block = -1) => {
-            const textW = ctx.measureText(text).width;
-            // Never under the channel-label strip or past the right edge: a tag near the
-            // page's left edge was cut ("ent Artifact", 2026-11-27).
-            x = Math.min(w - textW / 2 - padX - 2, Math.max(lblW + textW / 2 + padX + 2, x));
-            const box = { x0: x - textW / 2 - padX, y0: ty - tagH / 2, x1: x + textW / 2 + padX, y1: ty + tagH / 2, text, block };
-            if (drawnLabels.some(b => b.text === text && b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) return;
-            if (block >= 0 && drawnLabels.some(b => b.text === text && b.block === block
-              && Math.abs((b.x0 + b.x1) / 2 - x) < LABEL_EVERY_S * pxPerSec)) return;
-            drawnLabels.push(box);
-            hits.push({ x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, id: pid, tag: true });
-            ctx.fillStyle = currentTheme.overlayBg;
-            ctx.fillRect(box.x0, box.y0, textW + 2 * padX, tagH);
-            ctx.fillStyle = currentTheme.overlayText;
-            ctx.textBaseline = 'middle';
-            ctx.fillText(text, x, ty);
-          };
+          // This mark's size, fixed when it is first drawn (see TagReq above).
+          let k = markScale.get(m);
+          if (k === undefined) { k = kNow; markScale.set(m, k); }
+          const fontPx = Math.max(8, 10 * k);
+          const tagH = fontPx + 4, padX = 4 * k;
+          let pins = labelPins.get(m);
+          if (!pins) { pins = new Map(); labelPins.set(m, pins); }
+          const req = (key: number, x: number, ty: number, block: number): TagReq =>
+            ({ pins: pins!, key, text, pid, x, ty, block, fontPx, padX, tagH });
           if (m.span != null) {
             // An event with extent: a box from its start to its end (or to now, for a
             // seizure's phase still running) around each chain block it is on.
-            const xa = Math.max(lblW, w - (tRight - m.t) * pxPerSec);
-            const xb = Math.min(w, w - (tRight - Math.min(m.t + m.span, tEnd)) * pxPerSec);
-            if (xb - xa < 2) continue;
+            const xaU = w - (tRight - m.t) * pxPerSec;
+            const xbU = w - (tRight - Math.min(m.t + m.span, tEnd)) * pxPerSec;
+            const xa = Math.max(lblW, xaU), xb = Math.min(w, xbU);
+            ctx.font = `${fontPx}px sans-serif`;
+            const textW = ctx.measureText(text).width;
+            // Named at the box's start once the box can hold the name, or once it has
+            // ended narrower: named any earlier, the name would sit outside a box still
+            // growing towards it.
+            const named = m.t + m.span <= tEnd || xbU - xaU >= textW + 2 * padX + 12;
             for (const block of markBlocks(channels, montage)) {
               const first = rowOfChannel.get(block[0]);
               const last = rowOfChannel.get(block[block.length - 1]);
               if (!first || !last) continue;
               const y0 = (first.centerFrac - first.rowFrac / 2) * h + 2;
               const y1 = (last.centerFrac + last.rowFrac / 2) * h - 2;
-              ctx.save();
-              ctx.globalAlpha = 0.08;
-              ctx.fillStyle = color;
-              ctx.fillRect(xa, y0, xb - xa, y1 - y0);
-              ctx.restore();
-              ctx.strokeStyle = color;
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              ctx.roundRect(xa, y0, xb - xa, y1 - y0, 5);
-              ctx.stroke();
-              const textW = ctx.measureText(text).width;
-              drawnMarks++;
-              label(Math.min(xa + 6 + textW / 2, xb - textW / 2 - padX), y0 + tagH / 2 + 2, blockOf.get(block[0]) ?? -1);
+              if (xb - xa >= 2) {
+                ctx.save();
+                ctx.globalAlpha = 0.08;
+                ctx.fillStyle = color;
+                ctx.fillRect(xa, y0, xb - xa, y1 - y0);
+                ctx.restore();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(xa, y0, xb - xa, y1 - y0, 5);
+                ctx.stroke();
+                drawnMarks++;
+              }
+              const b = blockOf.get(block[0]) ?? -1;
+              if (named) label(req(-2 - b, xaU + 6 + padX + textW / 2, y0 + tagH / 2 + 2, b));
             }
             continue;
           }
@@ -777,7 +856,7 @@ export function EEGCanvas({
               if (want === 0 ? Math.abs(d) > Math.abs(best) : want * d > want * best) jp = j;
             }
             const x = w - (tRight - tb[jp]) * pxPerSec;
-            if (x < lblW + 6 || x > w - 4) continue;
+            if (x > w - 4) continue;
             const centerY = row.centerFrac * h;
             const y = traceY(centerY, data[jp], pxPerUV);
             // Come at the wave from the side it points to: from above for an upward
@@ -785,20 +864,30 @@ export function EEGCanvas({
             // from below for a downward one.
             const dir = y <= traceY(centerY, data[j0], pxPerUV) ? -1 : 1;
             const tip = y + dir * 5 * k, tail = y + dir * 22 * k;
-            drawnMarks++;
-            hits.push({ x0: x - 6, y0: Math.min(tip, tail), x1: x + 6, y1: Math.max(tip, tail), id: pid, tag: false });
-            ctx.strokeStyle = color;
-            ctx.fillStyle = color;
-            ctx.lineWidth = 1.6 * k;
-            ctx.beginPath();
-            ctx.moveTo(x, tail); ctx.lineTo(x, tip + dir * 5 * k);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(x, tip); ctx.lineTo(x - 4 * k, tip + dir * 7 * k); ctx.lineTo(x + 4 * k, tip + dir * 7 * k);
-            ctx.closePath();
-            ctx.fill();
-            label(x, tail + dir * (tagH / 2 + 2), blockOf.get(row.channelIndex) ?? -1);
+            if (x >= lblW + 6) {
+              drawnMarks++;
+              hits.push({ x0: x - 6, y0: Math.min(tip, tail), x1: x + 6, y1: Math.max(tip, tail), id: pid, tag: false });
+              ctx.strokeStyle = color;
+              ctx.fillStyle = color;
+              ctx.lineWidth = 1.6 * k;
+              ctx.beginPath();
+              ctx.moveTo(x, tail); ctx.lineTo(x, tip + dir * 5 * k);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(x, tip); ctx.lineTo(x - 4 * k, tip + dir * 7 * k); ctx.lineTo(x + 4 * k, tip + dir * 7 * k);
+              ctx.closePath();
+              ctx.fill();
+            }
+            // Its name stays on past the arrow, leaving under the channel labels.
+            label(req(row.channelIndex, x, tail + dir * (tagH / 2 + 2), blockOf.get(row.channelIndex) ?? -1));
           }
+        }
+        // Tags asked for the first time are decided after every kept tag is down, so a
+        // new one gives way to those already on the page, never the other way round.
+        for (const r of undecided) {
+          const show = fits(r);
+          r.pins.set(r.key, show);
+          if (show) drawTag(r);
         }
 
         markDensityRef.current = drawnMarks * 1000 / Math.max(1, w - lblW);
