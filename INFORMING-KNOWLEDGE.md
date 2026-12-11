@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **61 entries · highest ID `IK-061` · 45 enforced by an automated check, 15 unverified in code, 1 proposed.**
+> **61 entries · highest ID `IK-061` · 45 enforced by an automated check, 16 unverified in code.**
 
 ---
 
@@ -421,10 +421,10 @@ to dysfunction on the lower side, or a skull breach on the higher side. Not asse
 
 **Check.** —
 
-**Status.** proposed · **Source.** user (SKS), 2026-12-11, from a real recording (slide 1 of the
-owner's EEG deck: a vertex wave slightly larger on the left, recognised by its central field).
-Approved by the user 2026-12-11. The bounds 0.5 and 20–80% are Claude's, not yet confirmed by the
-owner; that is why the entry stays `proposed`. It refines how IK-037's source wording ("symmetric
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-11, from a real recording (slide 1
+of the owner's EEG deck: a vertex wave slightly larger on the left, recognised by its central
+field). Approved by the user 2026-12-11. The bounds 0.5 and 20–80% were proposed by Claude and
+confirmed by the owner 2026-12-11. It refines how IK-037's source wording ("symmetric
 discharge") is read; IK-037's Claim does not assert symmetry, so the two do not conflict.
 
 ### IK-038 — A K-complex is a negative sharp wave then a slower positive one, often with a smaller positive before
