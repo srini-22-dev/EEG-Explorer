@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **61 entries · highest ID `IK-061` · 45 enforced by an automated check, 16 unverified in code.**
+> **63 entries · highest ID `IK-063` · 45 enforced by an automated check, 18 unverified in code.**
 
 ---
 
@@ -708,6 +708,34 @@ yet independently confirmed by the user. Observable brought up to date 2026-10-1
 `6hz-sw` at Cz (that pattern has been posterior and drowsy-only since 2026-10-12), counted eleven
 checks where there were twelve, and read spike-wave runs by their largest excursion. `wicket` was
 added on the IFCN glossary's "spike-like monophasic surface negative … waves".
+
+### IK-062 — Onset in the occipital, parietal or posterior temporal region is called "posterior head region"
+
+**Claim.** An ictal onset whose maximum lies among the occipital, parietal and posterior temporal
+electrodes taken together (O1/O2, P3/P4/Pz, T5/T6, and the P-O, T-P and T-O links in a bipolar
+montage) is reported as a posterior head region (PHR) onset with its side, for example "left PHR
+onset", rather than as occipital, parietal or temporal alone. PHR is the whole region, not the
+posterior temporal channels by themselves. Scope: a convention clinicians use in reporting, not a
+rule. It does not assert that the generator lies in any one lobe.
+
+**Observable.** A simulated PHR onset on `bipolar-ap` should show its largest, earliest rhythmic
+change in the posterior rows of one side (P3-O1, T5-O1, T3-T5, or P4-O2, T6-O2, T4-T6), falling
+off forward through the C-P and F-C links. The simulator has temporal and frontal focal-seizure
+toggles but no posterior one, so it cannot yet show this (not checked by running it).
+
+**Mechanism.** *(non-binding)* Scalp EEG localisation is an inverse problem: many source
+arrangements give the same scalp field, so any localisation depends on assumptions and carries
+bias, whereas the forward problem (sources to scalp field) is well defined. The neighbouring
+posterior lobes also have overlapping fields and activity spreads quickly between them. Reporting
+a PHR onset also keeps the reader looking at the whole region, including in correlation with
+imaging, instead of fixing on parietal or occipital alone. Candidate reasons only; none is asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-11; slide 1 of the owner's EEG deck
+("left PHR onset"). Owner's clarifications 2026-12-11: PHR means the parietal, occipital and
+posterior temporal region together, and it is a clinicians' convention, not a rule. Approved by
+the user 2026-12-11.
 
 ## 4. Artifacts
 
@@ -1425,6 +1453,31 @@ notch on, mains left / the background, median occipital row, worst of 3 subjects
 **Status.** unverified in code · **Source.** Tatum et al. 2011: "electrically 'hostile
 environments'". ICU continuous-EEG reviews list "ventilator cycling, suctioning, IV drip pumps".
 The level recipes are the owner's design. Approved by the user 2026-11-26.
+
+### IK-063 — On a lateralised seizure, fast irregular activity on the other side is muscle until shown otherwise
+
+**Claim.** When one side carries regular, evolving rhythmic activity (changing in frequency,
+amplitude or spread) and the other side carries fast, irregular, low-amplitude activity that does
+not share the rhythm's shape or timing, the second is read as muscle artifact, not as bilateral
+spread. It does not make the seizure bilateral and does not remove the lateralisation. Scope: this
+holds while the fast activity is irregular from cycle to cycle and does not itself evolve. If the
+morphology and spatiotemporal evolution in that hemisphere fit the seizure overall, the activity
+there is read as real (owner).
+
+**Observable.** `bipolar-ap`, a lateralised ictal rhythm on one side and the `muscle` toggle on the
+other: the muscle side shows fast activity over the frontopolar and temporal rows (IK-054) with no
+cycle-by-cycle resemblance to the ictal rhythm. The simulator does not currently let muscle be
+unilateral together with a lateralised seizure (not checked by running it), so it cannot yet show
+this.
+
+**Mechanism.** *(non-binding)* Muscle potentials from the temporalis and frontalis on that side,
+picked up by the electrodes over them, not volume-conducted from the generator. Not asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-11; slide 1 of the owner's EEG deck,
+about 75 s in: a left-sided rhythm with fast artifact on the right chains. Approved by the user
+2026-12-11. Builds on IK-054; the two do not conflict.
 
 ## 5. Normal variants
 
