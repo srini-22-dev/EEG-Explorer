@@ -407,6 +407,37 @@ not rebuild it from the prose. The rules that govern every comparison:
 - **Count, don't glance.** To check a frequency by eye, count cycles between two 1 s rules on a
   magnified crop. Judged from the whole figure, a 12 Hz alpha read as "about 10".
 
+### Reading a real clinical record — the owner's order (SKS, 2026-12-11)
+
+When reading a real recording clinically (not measuring it against the engine), work in this
+order. Approved by the owner 2026-12-11.
+
+1. **Technical details first, on every page:** sensitivity (µV/mm), timebase (mm/s or s/page),
+   filters and montage. They can change mid-record.
+2. **Patient state next — decided over several pages, never from the first page alone,** because
+   state is dynamic. Evidence: PDR, eye blinks and roving eyes, vertex waves, spindles, POSTS,
+   K-complexes, muscle.
+3. **Background for THIS patient in THAT state:** PDR frequency and reactivity, AP gradient,
+   symmetry, continuity, how much slow activity. Slowing that belongs to drowsiness or sleep is
+   not called abnormal.
+4. **Transients — anything standing out of the background.** Classify in this order: artifact →
+   benign variant / normal sleep transient → non-epileptiform abnormality → epileptiform. Normal
+   explanations are ruled out first.
+5. **Rhythmic or periodic patterns raise concern:** they point to specific diagnoses or a sick
+   patient, not a stable outpatient (e.g. LPDs, GPDs, LRDA, GRDA). But rule out periodic
+   artifacts first — EKG artifact, pulse artifact and electrode artifact can be periodic too.
+   EKG and pulse artifact are time-locked to the EKG channel (pulse a little after each QRS).
+6. **Spatiotemporal evolution** of morphology, frequency, amplitude or location → think seizure,
+   and look for a clinical correlate: movement and muscle artifact, and artifact or change in the
+   EKG channel.
+
+State explains slowing; it never explains evolution. (Owner's deck, slide 1: a vertex wave shows
+drowsiness, yet the rhythm that builds over the next minute is still a seizure.)
+
+A misreading this order prevents (2026-12-11): from the slide title "left posterior onset", Claude
+called a bilateral, midline-maximal vertex wave a "left posterior sharp transient". Read the
+field, not the caption's expectation.
+
 ### The row table — the only admissible form of "it matches"
 
 Before writing that the engine matches a reference, fill in this table and put it in the report:

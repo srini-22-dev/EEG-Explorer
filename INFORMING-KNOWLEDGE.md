@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **60 entries · highest ID `IK-060` · 45 enforced by an automated check, 15 unverified in code.**
+> **61 entries · highest ID `IK-061` · 45 enforced by an automated check, 15 unverified in code, 1 proposed.**
 
 ---
 
@@ -399,6 +399,33 @@ and `check('v-waves largest temporal row / largest parasagittal row …', …)`.
 Asleep*, vertex-wave figure caption: "symmetric discharge maximal over the parasagittal and central
 chains"; and the owner's description of 2026-10-22. Approved by the user 2026-10-27. The bounds are
 orderings, not figures: learningeeg's figure could not be read row by row reliably.
+
+### IK-061 — Vertex waves may be asymmetric; the central field, not symmetry, identifies them
+
+**Claim.** A vertex wave need not be symmetric: the parasagittal chain on one side may be larger
+than the other, and which side is larger can change from one vertex wave to the next. What
+identifies it is the field of IK-037 — maximal at the vertex, reversing at C3 and C4 on the
+parasagittal chains, little on the temporal chains — and that field holds on the smaller side too.
+Scope: asymmetry that shifts from wave to wave in a normal record. An asymmetry that stays on the
+same side across most vertex waves of a record is not covered as normal; it is a finding to report.
+
+**Observable.** Montage `bipolar-ap`, toggle `v-waves`, state `n1`/`n2`, at least 20 vertex waves
+across several seeds. Per wave, compare the larger of F3-C3/C3-P3 with the larger of F4-C4/C4-P4
+at the wave's peak. The smaller side is at least 0.5 of the larger in every wave; the left side is
+the larger in 20–80% of waves; F3-C3/C3-P3 and F4-C4/C4-P4 deflect opposite ways in every wave,
+including on the smaller side.
+
+**Mechanism.** *(non-binding)* Small differences in skull thickness, electrode position or
+generator balance between the sides. A persistent one-sided reduction is conventionally attributed
+to dysfunction on the lower side, or a skull breach on the higher side. Not asserted.
+
+**Check.** —
+
+**Status.** proposed · **Source.** user (SKS), 2026-12-11, from a real recording (slide 1 of the
+owner's EEG deck: a vertex wave slightly larger on the left, recognised by its central field).
+Approved by the user 2026-12-11. The bounds 0.5 and 20–80% are Claude's, not yet confirmed by the
+owner; that is why the entry stays `proposed`. It refines how IK-037's source wording ("symmetric
+discharge") is read; IK-037's Claim does not assert symmetry, so the two do not conflict.
 
 ### IK-038 — A K-complex is a negative sharp wave then a slower positive one, often with a smaller positive before
 
