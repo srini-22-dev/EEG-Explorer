@@ -1458,11 +1458,13 @@ The level recipes are the owner's design. Approved by the user 2026-11-26.
 
 **Claim.** When one side carries regular, evolving rhythmic activity (changing in frequency,
 amplitude or spread) and the other side carries fast, irregular, low-amplitude activity that does
-not share the rhythm's shape or timing, the second is read as muscle artifact, not as bilateral
-spread. It does not make the seizure bilateral and does not remove the lateralisation. Scope: this
+not share the rhythm's shape or timing, the second is read as artifact, most often muscle, and not as
+bilateral spread. It does not make the seizure bilateral and does not remove the lateralisation. Scope: this
 holds while the fast activity is irregular from cycle to cycle and does not itself evolve. If the
 morphology and spatiotemporal evolution in that hemisphere fit the seizure overall, the activity
-there is read as real (owner).
+there is read as real seizure spread. If it fits neither the seizure's morphology nor its evolution,
+look for the artifact's source: muscle first, but also technical (electrode) or other physiological
+causes (owner).
 
 **Observable.** `bipolar-ap`, a lateralised ictal rhythm on one side and the `muscle` toggle on the
 other: the muscle side shows fast activity over the frontopolar and temporal rows (IK-054) with no
