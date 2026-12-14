@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **63 entries · highest ID `IK-063` · 45 enforced by an automated check, 18 unverified in code.**
+> **64 entries · highest ID `IK-064` · 45 enforced by an automated check, 19 unverified in code.**
 
 ---
 
@@ -2184,6 +2184,53 @@ peak-frequency checks.
 **Status.** enforced (automated) · **Source.** Claude, 2026-08-24 — drafted by the assistant at
 the user's request and approved in the batch this session; recording behaviour the validation
 battery guards. Clinical wording not yet independently confirmed by the user.
+
+### IK-064 — A seizure is a clear change from the background that evolves; no single frequency or shape defines it
+
+**Claim.** An electrographic seizure is recognised by (1) a clear change from the preceding
+background in morphology and frequency, followed by (2) spatiotemporal evolution: change in
+amplitude, frequency and/or morphology over time, and spread of the field to neighbouring and
+later more distant electrodes. Onset and offset may each be abrupt or gradual, in focal and in
+generalised seizures alike. A typical absence starts and stops abruptly (IK-017, IK-018), and
+it is ictal with little spatial evolution; a gradual onset or offset of an absence points to
+an atypical absence. The pattern is called ictal only once artifact (movement, muscle,
+electrode; IK-059, IK-054, IK-063) and benign rhythmic variants (e.g. RMTD, IK-041) have been
+excluded: those may change suddenly but do not evolve. No particular onset frequency or
+morphology defines a seizure. The onset pattern varies with the region of onset and with the
+underlying pathology (e.g. hippocampal sclerosis, focal cortical dysplasia, tumour).
+
+Duration: the ACNS criterion applies. A pattern with definite evolution lasting 10 s or more
+is an electrographic seizure. A rhythmic pattern that changes in morphology and frequency and
+evolves in space and time but lasts **less than 10 s** is not dismissed. It is checked
+clinically, in particular by asking the patient about an aura, because a time-locked clinical
+correlate makes it a seizure whatever its duration.
+
+Frequency evolution of the two focal toggles is IK-020; ipsilateral-before-contralateral timing
+is IK-005.
+
+**Observable.** `bipolar-ap`, state `awake`, toggles `focal-temporal-ictal` and
+`focal-frontal-ictal` in turn. For each, the involved chain's rows differ in morphology and
+frequency from the same rows in the preceding background, and over the event the activity
+changes in amplitude and frequency and spreads beyond the onset rows. The two toggles start
+with visibly different onset patterns (region dependence). Toggle `absence-ictal` starts and
+stops abruptly. Pathology dependence, gradual onsets, atypical absence and sub-10 s events are
+not modelled. Falsified by an onset indistinguishable from the background, or a focal discharge
+that holds one amplitude, frequency and field throughout. Not checked by running it.
+
+**Mechanism.** *(non-binding)* Recruitment of progressively more cortex, and changing synchrony
+within it, are the usual explanations for evolution. Differences in onset pattern have been
+linked to the pathology and to the depth of the generator. Not asserted.
+
+**Check.** — (IK-020 and IK-005 guard frequency evolution and spread timing of the existing
+focal toggles, and IK-017 the abrupt absence offset; nothing yet checks a contrast between
+onset and background.)
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-14; slides 1–2 of the owner's
+EEG deck (left PHR and left occipital onsets, which start with different patterns). Owner's
+additions 2026-12-14: onset and offset may be abrupt or gradual in focal and generalised
+seizures; gradual absence onset or offset indicates atypical absence; the ACNS 10 s criterion
+holds, and shorter evolving rhythmic patterns are checked clinically for an aura. Approved by
+the user 2026-12-14.
 
 ## 8. Non-epileptiform abnormalities
 
