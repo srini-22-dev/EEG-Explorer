@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **64 entries · highest ID `IK-064` · 45 enforced by an automated check, 19 unverified in code.**
+> **65 entries · highest ID `IK-065` · 45 enforced by an automated check, 20 unverified in code.**
 
 ---
 
@@ -736,6 +736,49 @@ imaging, instead of fixing on parietal or occipital alone. Candidate reasons onl
 ("left PHR onset"). Owner's clarifications 2026-12-11: PHR means the parietal, occipital and
 posterior temporal region together, and it is a clinicians' convention, not a rule. Approved by
 the user 2026-12-11.
+
+### IK-065 — The scalp shows a regional, possibly delayed estimate of the ictal onset zone, not the epileptogenic zone
+
+**Claim.** The onset localisation read from scalp EEG is the scalp ictal onset zone: a region
+(e.g. "left PHR", IK-062, or "left occipital"), seen once the discharge projects to the scalp,
+so it may lag and be wider than the true onset. It is distinct from the symptomatogenic zone
+(cortex producing the symptoms, which may be reached only by spread), the irritative zone
+(cortex producing interictal discharges, often larger than and sometimes contralateral to the
+onset zone), the functional deficit zone, and the epileptogenic zone (cortex necessary and
+sufficient for seizures, which no single test shows and which is inferred from concordant data
+and confirmed only by surgical outcome). Scalp EEG alone names an onset region, never a seizure
+focus in the surgical sense.
+
+The timing of EEG and symptom onsets can run either way. A seizure starting over the convexity
+in association cortex may show on the EEG before any symptom, until it spreads to
+symptomatogenic cortex. A seizure starting in a small, deep or eloquent region may give an aura
+before any scalp change, or none at all. So neither the EEG onset nor the symptom onset alone
+fixes when or where the seizure began, and an evolving pattern is correlated with the patient's
+report (IK-064).
+
+**Observable.** Not a property of the waveform. It governs how the simulator names what it
+shows: seizure toggles and lesson text name an onset region and side, and do not claim to show
+the epileptogenic zone or the moment the seizure began. Falsified by labels or lesson text that
+call a scalp onset "the focus" or "the epileptogenic zone", or that equate the EEG onset with
+symptom onset. The control panel's "Focus" option (placement under or between electrodes) is
+where the simulated source sits, which is literally true of a simulation; whether to rename it
+is an open question, not asserted here.
+
+**Mechanism.** *(non-binding)* An onset may not project to the scalp because it is too small,
+too deep (mesial temporal, basal, insular) or wrongly oriented, and becomes visible only after
+spreading to the convexity. Symptoms depend on which cortex is involved, not on whether the
+scalp sees it: association cortex can be silent while its discharge is visible, and eloquent
+cortex can produce symptoms while its discharge is not. Area figures from interictal spike
+studies (about 6–10 cm²) are not carried over to seizures. Not asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-14; discussion of slides 1–2
+(slide 1: EEG onset about 40 s before the clinical event marker, in left posterior
+association-area cortex; slide 2: right occipital rhythmic runs beside a left occipital onset).
+Owner's points 2026-12-14: the interictal 6–10 cm² figure does not describe seizure onset; a
+convexity onset in association cortex may precede symptoms on the EEG. Approved by the user
+2026-12-14.
 
 ## 4. Artifacts
 
