@@ -91,3 +91,61 @@ Longitudinal bipolar, 10 µV/mm, child.
   - there are no gradual onsets, atypical absence or sub-10 s evolving events;
   - there is no tangential dipole.
 - Next session: study slides 3–8.
+
+---
+
+## Session 2026-12-16 — phone photos of a real record (not from the deck)
+
+### Photo 1: vertex waves in sleep (now IK-066 to IK-069)
+
+- Claude first read it as bilateral parietal epileptiform discharges. The owner read vertex
+  waves: the patient was asleep, the field is central and expressed on both sides. The owner
+  was right. Claude's error was taking the largest bipolar rows (Fp-F, P-O) as the field's
+  maximum, when in a bipolar chain the largest rows mark the field's edges (IK-003, the flat
+  top).
+- The owner's principle (IK-066): scalp EEG suggests, it does not confirm. Recognition is a
+  clinical judgement from converging context, not a numeric threshold.
+- Features confirmed by the owner:
+  - single, in irregular series, or random, with no relation between successive waves
+    (IK-067);
+  - a steep sharp component then a slower return, every wave a different shape, rows not
+    copies of one waveform, and a field that shifts from wave to wave (IK-068);
+  - the field grows with amplitude: small waves stay central, large ones reach Fp and O
+    (IK-069).
+- Rejected by the owner: a build-up across a series; smaller in-between waves; a fast burst
+  before the series.
+
+### Finding: the simulator draws cartoon vertex waves
+
+Put beside the real recording, the simulator's vertex wave passes every field and polarity
+check but does not look real:
+- one smooth formula, only scaled and stretched;
+- one time course copied to every channel, so Fz-Cz and Cz-Pz are near-exact mirrors;
+- added on top of an unchanged background;
+- one wave about every 8 s.
+
+The cause is the shared design (`synchronousPatches` in `engine/forward.ts`: one time course
+through one fixed field), used by about 20 patterns. These include K-complexes, slow waves,
+lambda, spike-wave, the generalised and temporal seizures, FIRDA, triphasic waves, GPEDs and
+LPEDs. The gate checks field, polarity, ratios and durations, but nothing about wave-to-wave
+variability, channel-to-channel shape, or interaction with the background. That is why it
+passed.
+
+The owner's stated goal: realistic EEG, not aesthetically pleasing cartoon waveforms.
+
+Agreed order of work:
+1. Knowledge-base entries in words (done for vertex waves).
+2. Checks for the missing qualities.
+3. Change the model.
+4. Compare against more real pages, row by row.
+
+### Photo 2: open
+
+A sudden run of rhythmic waves, roughly 3–4 Hz, maximal frontally, with fast activity riding
+on it, starting and ending with large deflections across the whole head. Claude's
+differential:
+- eyelid flutter;
+- generalised spike-wave;
+- eyelid myoclonia with absence (Claude's leading suspicion).
+
+The owner's reading has not been given yet.

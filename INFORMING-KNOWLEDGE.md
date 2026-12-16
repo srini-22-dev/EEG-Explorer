@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **65 entries · highest ID `IK-065` · 45 enforced by an automated check, 20 unverified in code.**
+> **69 entries · highest ID `IK-069` · 45 enforced by an automated check, 24 unverified in code.**
 
 ---
 
@@ -426,6 +426,107 @@ of the owner's EEG deck: a vertex wave slightly larger on the left, recognised b
 field). Approved by the user 2026-12-11. The bounds 0.5 and 20–80% were proposed by Claude and
 confirmed by the owner 2026-12-11. It refines how IK-037's source wording ("symmetric
 discharge") is read; IK-037's Claim does not assert symmetry, so the two do not conflict.
+
+### IK-066 — A vertex wave is recognised by converging context, not by a threshold
+
+**Claim.** Recognising a vertex wave is a clinical judgement in which several features
+converge: the patient is drowsy or asleep; the transient is centrally localised, at the
+vertex and both central regions (IK-037); and it is expressed on both sides, not
+necessarily symmetrically (IK-061). The reader's prior knowledge of vertex waves completes
+the judgement. Scalp EEG suggests rather than confirms, and no numeric threshold of field,
+ratio or rate decides it. A sharp transient that shows this combination in sleep is read as
+a vertex wave, not as an interictal epileptiform discharge. In the owner's judgement, an
+IED would not present this way. Scope: transients that break the combination (awake,
+off-centre, or consistently one-sided, IK-061) are outside this entry and need their own
+assessment.
+
+**Observable.** Not a waveform threshold. The simulator presents vertex waves only in
+sleep: the `v-waves` toggle is limited to states `n1`, `n2` and `n3`, and selecting it
+switches the background to N1. Its description names the features a reader uses: surface
+negative, maximal at the vertex and both central regions, alone or in short runs. Falsified
+by vertex waves appearing in the awake state, or by lesson text that defines a vertex wave
+by a numeric cut-off rather than by its context and field. Not checked by running it.
+IK-037's bounds govern how the simulator draws a vertex wave, not how a reader decides.
+
+**Mechanism.** *(non-binding)* A sleep-related central generator with a broad field;
+interictal discharges usually have a focal or lateralised field and are not tied to sleep
+onset in the same way. Not asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16, from a photo of a real
+recording: a sleeping patient with repetitive sharp transients, read by the owner as vertex
+waves for their central localisation and bilateral expression. The owner's points: scalp
+EEG suggests, it does not confirm; the call is clinical, supported by prior knowledge; it
+cannot be given an objective number. Approved by the user 2026-12-16.
+
+### IK-067 — Vertex waves come singly, in irregular series, or at random, with no relation between successive waves
+
+**Claim.** In drowsiness and light sleep, vertex waves occur singly, in series at irregular
+intervals, or scattered at random. Successive waves bear no relation to each other: a series
+does not build up or wane, the last wave is not necessarily the largest, and the spacing has
+no regular rhythm.
+
+**Observable.** `bipolar-ap`, state `n1` or `n2`, toggle `v-waves`, over several minutes and
+seeds: some waves isolated, some in series; irregular spacing within a series; no systematic
+rise or fall in amplitude across a series. Falsified by strictly periodic spacing, series that
+always have the same length, or a build-up or wane across a series. The generator currently
+schedules an event about every 8 s (±40%), a quarter of them runs of 2–3 waves 0.6–1.1 s apart
+(`sleep.ts`); whether that reads as random has not been checked.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16, correcting Claude's
+reading of a real recording (Claude had read a build-up across a series; the owner: there is
+none, and no relationship between waves in a series). Approved by the user 2026-12-16.
+
+### IK-068 — Each vertex wave has its own shape, and the rows do not carry copies of one waveform
+
+**Claim.** A vertex wave has a steep, sharp main component followed by a slower return or
+opposite wave, and its sharp part is brief compared with the gaps between waves. Beyond that,
+no two are alike: single-peaked, notched or doubled, sometimes with a small deflection before
+the main one, often with fast activity riding on the contour. Within one wave the frontal,
+central and parietal rows differ in shape, not only in size. From wave to wave the field
+shifts: sometimes the frontal midline link carries more, sometimes the parietal; sometimes the
+left chain, sometimes the right (side-to-side shifts are IK-061).
+
+**Observable.** `bipolar-ap`, state `n1`/`n2`, toggle `v-waves`, 20 waves or more across
+seeds. Waves differ in shape beyond stretching and scaling; within a wave the rows are not
+scaled copies of one time course (Fz-Cz and Cz-Pz are not exact mirror images); the balance
+between Fz-Cz and Cz-Pz varies between waves. Falsified by every wave being one template
+stretched and scaled, or every row a scaled copy. By inspection of the generator, the current
+design cannot meet this: one formula with ±30% amplitude and ±20% width, projected as one
+shared time course through one fixed field (`sleep.ts`, `synchronousPatches` in `forward.ts`).
+On 2026-12-16, Fz-Cz and Cz-Pz measured +39.5 and −40.4 µV at the same instant, near-exact
+mirrors. This is a finding, not yet checked by the gate.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16, confirming Claude's
+reading of a real recording (owner agreed with the features on shape, rows and shifting
+field). Approved by the user 2026-12-16.
+
+### IK-069 — A vertex wave's field grows with its amplitude
+
+**Claim.** Small vertex waves stay central, at the vertex and the C3/C4 region. Larger ones
+spread further and reach the frontopolar and occipital electrodes, so on a longitudinal
+bipolar montage they also show on the Fp-F and P-O links.
+
+**Observable.** `reference-ipsi`, state `n1`/`n2`, toggle `v-waves`, 20 waves or more across
+seeds: the involvement of Fp1/Fp2 and O1/O2 relative to Cz is greater for large waves than for
+small ones. Falsified by a fixed spatial pattern whatever the wave's size, which is the current
+design (one fixed field, scaled). Not checked by running it. IK-037's bounds (each outer link
+0.3–0.95 of the inner link) were measured on that fixed field and may need revisiting for
+large waves once the model changes; not asserted here.
+
+**Mechanism.** *(non-binding)* A larger wave reflects a larger area of cortex firing together,
+so its field reaches further. Not asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16: "If small amplitude, it
+spreads smaller; if larger voltage, spreads to Fp and O channels." Approved by the user
+2026-12-16.
 
 ### IK-038 — A K-complex is a negative sharp wave then a slower positive one, often with a smaller positive before
 
