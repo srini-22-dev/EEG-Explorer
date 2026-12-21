@@ -149,3 +149,42 @@ differential:
 - eyelid myoclonia with absence (Claude's leading suspicion).
 
 The owner's reading has not been given yet.
+
+---
+
+## Session 2026-12-21 — review of the 2025 ILAE seminar
+
+Source: Alcala-Zermeno et al., "Seminar in Epileptology: Normal awake and sleep patterns,
+interictal abnormalities, and ictal patterns on scalp EEG", Epileptic Disorders
+2025;27:803–866. The owner's PDF is not stored in the repo.
+
+### Owner's decisions
+- **IK-065:** keep the area at about 6–10 cm². The paper cites 10–20 cm² (Tao 2007) and 2–4 cm²
+  (von Ellenrieder 2014); not adopted.
+- **IK-020:** onset morphology is not lobe-specific (it may relate to pathology). The "FLE
+  hallmark" wording is withdrawn.
+- **IK-067:** vertex-wave trains run at about 1–3 Hz, especially in children.
+- **IK-070 (new):** vertex waves are spikier in children and blunter in adults. The owner's
+  constraint: neither too pointy in children nor too blunt in adults; as real as possible.
+- **IK-013:** our asymmetry limits stay.
+- **IK-018:** updated per the paper. About 3 Hz, may start up to about 4 Hz, slows to about
+  2.5 Hz with the spikes fading.
+
+### Open follow-ups
+- The gate's check label "(evolves DOWN, the FLE hallmark)" and the frontal-seizure info-panel
+  text still teach the withdrawn claim. This needs a code change together with IK-020's
+  citation.
+- The absence generator starts at 3.2 Hz, not up to 4, and its spikes do not fade (IK-018).
+- Photo 2: Claude now leans towards hypnagogic or hypnopompic hypersynchrony (paper §2.2.1,
+  Figure 6) rather than eyelid myoclonia. Not modelled in the simulator; the owner's reading is
+  still pending.
+- Patterns the paper covers that the simulator lacks:
+  - hypnic hypersynchrony;
+  - OIRDA and TIRDA;
+  - sawtooth waves;
+  - slow and fast spindles;
+  - paroxysmal fast activity;
+  - electrodecrement;
+  - BIRDs and LRDA;
+  - age effects.
+- Table 1 (adult PDR 8.1–11.7 Hz) is an independent source for the gate's near-bound PDR checks.
