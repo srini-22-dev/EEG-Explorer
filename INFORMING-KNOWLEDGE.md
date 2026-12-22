@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **63 entries · highest ID `IK-063` · 45 enforced by an automated check, 18 unverified in code.**
+> **70 entries · highest ID `IK-070` · 45 enforced by an automated check, 25 unverified in code.**
 
 ---
 
@@ -427,6 +427,130 @@ field). Approved by the user 2026-12-11. The bounds 0.5 and 20–80% were propos
 confirmed by the owner 2026-12-11. It refines how IK-037's source wording ("symmetric
 discharge") is read; IK-037's Claim does not assert symmetry, so the two do not conflict.
 
+### IK-066 — A vertex wave is recognised by converging context, not by a threshold
+
+**Claim.** Recognising a vertex wave is a clinical judgement in which several features
+converge: the patient is drowsy or asleep; the transient is centrally localised, at the
+vertex and both central regions (IK-037); and it is expressed on both sides, not
+necessarily symmetrically (IK-061). The reader's prior knowledge of vertex waves completes
+the judgement. Scalp EEG suggests rather than confirms, and no numeric threshold of field,
+ratio or rate decides it. A sharp transient that shows this combination in sleep is read as
+a vertex wave, not as an interictal epileptiform discharge. In the owner's judgement, an
+IED would not present this way. Scope: transients that break the combination (awake,
+off-centre, or consistently one-sided, IK-061) are outside this entry and need their own
+assessment.
+
+**Observable.** Not a waveform threshold. The simulator presents vertex waves only in
+sleep: the `v-waves` toggle is limited to states `n1`, `n2` and `n3`, and selecting it
+switches the background to N1. Its description names the features a reader uses: surface
+negative, maximal at the vertex and both central regions, alone or in short runs. Falsified
+by vertex waves appearing in the awake state, or by lesson text that defines a vertex wave
+by a numeric cut-off rather than by its context and field. Not checked by running it.
+IK-037's bounds govern how the simulator draws a vertex wave, not how a reader decides.
+
+**Mechanism.** *(non-binding)* A sleep-related central generator with a broad field;
+interictal discharges usually have a focal or lateralised field and are not tied to sleep
+onset in the same way. Not asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16, from a photo of a real
+recording: a sleeping patient with repetitive sharp transients, read by the owner as vertex
+waves for their central localisation and bilateral expression. The owner's points: scalp
+EEG suggests, it does not confirm; the call is clinical, supported by prior knowledge; it
+cannot be given an objective number. Approved by the user 2026-12-16.
+
+### IK-067 — Vertex waves come singly, in irregular series, or at random, with no relation between successive waves
+
+**Claim.** In drowsiness and light sleep, vertex waves occur singly, in series at irregular
+intervals, or scattered at random. Successive waves bear no relation to each other: a series
+does not build up or wane, the last wave is not necessarily the largest, and the spacing has
+no regular rhythm. When vertex waves come in trains, the trains run at roughly 1–3 Hz,
+especially in children; within that range the spacing is still irregular.
+
+**Observable.** `bipolar-ap`, state `n1` or `n2`, toggle `v-waves`, over several minutes and
+seeds: some waves isolated, some in series; irregular spacing within a series; no systematic
+rise or fall in amplitude across a series. Falsified by strictly periodic spacing, series that
+always have the same length, or a build-up or wane across a series. The generator currently
+schedules an event about every 8 s (±40%), a quarter of them runs of 2–3 waves 0.6–1.1 s apart
+(`sleep.ts`); whether that reads as random has not been checked.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16, correcting Claude's
+reading of a real recording (Claude had read a build-up across a series; the owner: there is
+none, and no relationship between waves in a series). Approved by the user 2026-12-16.
+The 1–3 Hz train rate was added 2026-12-21 from the 2025 ILAE seminar (Alcala-Zermeno et al.,
+Epileptic Disord 2025;27:803–866, §2.2.2), approved by the user.
+
+### IK-068 — Each vertex wave has its own shape, and the rows do not carry copies of one waveform
+
+**Claim.** A vertex wave has a steep, sharp main component followed by a slower return or
+opposite wave, and its sharp part is brief compared with the gaps between waves. Beyond that,
+no two are alike: single-peaked, notched or doubled, sometimes with a small deflection before
+the main one, often with fast activity riding on the contour. Within one wave the frontal,
+central and parietal rows differ in shape, not only in size. From wave to wave the field
+shifts: sometimes the frontal midline link carries more, sometimes the parietal; sometimes the
+left chain, sometimes the right (side-to-side shifts are IK-061).
+
+**Observable.** `bipolar-ap`, state `n1`/`n2`, toggle `v-waves`, 20 waves or more across
+seeds. Waves differ in shape beyond stretching and scaling; within a wave the rows are not
+scaled copies of one time course (Fz-Cz and Cz-Pz are not exact mirror images); the balance
+between Fz-Cz and Cz-Pz varies between waves. Falsified by every wave being one template
+stretched and scaled, or every row a scaled copy. By inspection of the generator, the current
+design cannot meet this: one formula with ±30% amplitude and ±20% width, projected as one
+shared time course through one fixed field (`sleep.ts`, `synchronousPatches` in `forward.ts`).
+On 2026-12-16, Fz-Cz and Cz-Pz measured +39.5 and −40.4 µV at the same instant, near-exact
+mirrors. This is a finding, not yet checked by the gate.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16, confirming Claude's
+reading of a real recording (owner agreed with the features on shape, rows and shifting
+field). Approved by the user 2026-12-16.
+
+### IK-069 — A vertex wave's field grows with its amplitude
+
+**Claim.** Small vertex waves stay central, at the vertex and the C3/C4 region. Larger ones
+spread further and reach the frontopolar and occipital electrodes, so on a longitudinal
+bipolar montage they also show on the Fp-F and P-O links.
+
+**Observable.** `reference-ipsi`, state `n1`/`n2`, toggle `v-waves`, 20 waves or more across
+seeds: the involvement of Fp1/Fp2 and O1/O2 relative to Cz is greater for large waves than for
+small ones. Falsified by a fixed spatial pattern whatever the wave's size, which is the current
+design (one fixed field, scaled). Not checked by running it. IK-037's bounds (each outer link
+0.3–0.95 of the inner link) were measured on that fixed field and may need revisiting for
+large waves once the model changes; not asserted here.
+
+**Mechanism.** *(non-binding)* A larger wave reflects a larger area of cortex firing together,
+so its field reaches further. Not asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-16: "If small amplitude, it
+spreads smaller; if larger voltage, spreads to Fp and O channels." Approved by the user
+2026-12-16.
+
+### IK-070 — Vertex waves change with age, as a tendency rather than a caricature
+
+**Claim.** Vertex waves appear from about 4–6 months of age. They become spiky in infancy,
+stay spiky through childhood, and grow blunter and lower in amplitude in adolescence and
+adulthood. This is a tendency, not two templates: a child's vertex waves are not uniformly
+needle-like and an adult's are not uniformly rounded. At every age waves vary from one to the
+next (IK-068), and a drawing must look like a real record, not an exaggeration of either end.
+
+**Observable.** The simulator has no patient-age setting, so the age effect cannot be shown or
+checked. Any future age setting must keep IK-068's wave-to-wave variation at every age, and
+must not render children's vertex waves as uniform spikes or adults' as uniform smooth humps.
+Not checked by running it.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** 2025 ILAE seminar (Alcala-Zermeno et al.,
+Epileptic Disord 2025;27:803–866, §2.2.2, citing Hughes 1998); owner 2026-12-21 added the
+realism constraint ("not too pointy in children or too blunt in adults; as real as
+possible"). Approved by the user 2026-12-21.
+
 ### IK-038 — A K-complex is a negative sharp wave then a slower positive one, often with a smaller positive before
 
 **Claim.** A K-complex is a well-delineated negative sharp wave followed by a slower positive
@@ -736,6 +860,49 @@ imaging, instead of fixing on parietal or occipital alone. Candidate reasons onl
 ("left PHR onset"). Owner's clarifications 2026-12-11: PHR means the parietal, occipital and
 posterior temporal region together, and it is a clinicians' convention, not a rule. Approved by
 the user 2026-12-11.
+
+### IK-065 — The scalp shows a regional, possibly delayed estimate of the ictal onset zone, not the epileptogenic zone
+
+**Claim.** The onset localisation read from scalp EEG is the scalp ictal onset zone: a region
+(e.g. "left PHR", IK-062, or "left occipital"), seen once the discharge projects to the scalp,
+so it may lag and be wider than the true onset. It is distinct from the symptomatogenic zone
+(cortex producing the symptoms, which may be reached only by spread), the irritative zone
+(cortex producing interictal discharges, often larger than and sometimes contralateral to the
+onset zone), the functional deficit zone, and the epileptogenic zone (cortex necessary and
+sufficient for seizures, which no single test shows and which is inferred from concordant data
+and confirmed only by surgical outcome). Scalp EEG alone names an onset region, never a seizure
+focus in the surgical sense.
+
+The timing of EEG and symptom onsets can run either way. A seizure starting over the convexity
+in association cortex may show on the EEG before any symptom, until it spreads to
+symptomatogenic cortex. A seizure starting in a small, deep or eloquent region may give an aura
+before any scalp change, or none at all. So neither the EEG onset nor the symptom onset alone
+fixes when or where the seizure began, and an evolving pattern is correlated with the patient's
+report (IK-064).
+
+**Observable.** Not a property of the waveform. It governs how the simulator names what it
+shows: seizure toggles and lesson text name an onset region and side, and do not claim to show
+the epileptogenic zone or the moment the seizure began. Falsified by labels or lesson text that
+call a scalp onset "the focus" or "the epileptogenic zone", or that equate the EEG onset with
+symptom onset. The control panel's "Focus" option (placement under or between electrodes) is
+where the simulated source sits, which is literally true of a simulation; whether to rename it
+is an open question, not asserted here.
+
+**Mechanism.** *(non-binding)* An onset may not project to the scalp because it is too small,
+too deep (mesial temporal, basal, insular) or wrongly oriented, and becomes visible only after
+spreading to the convexity. Symptoms depend on which cortex is involved, not on whether the
+scalp sees it: association cortex can be silent while its discharge is visible, and eloquent
+cortex can produce symptoms while its discharge is not. Area figures from interictal spike
+studies (about 6–10 cm²) are not carried over to seizures. Not asserted.
+
+**Check.** —
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-14; discussion of slides 1–2
+(slide 1: EEG onset about 40 s before the clinical event marker, in left posterior
+association-area cortex; slide 2: right occipital rhythmic runs beside a left occipital onset).
+Owner's points 2026-12-14: the interictal 6–10 cm² figure does not describe seizure onset; a
+convexity onset in association cortex may precede symptoms on the EEG. Approved by the user
+2026-12-14.
 
 ## 4. Artifacts
 
@@ -2038,9 +2205,11 @@ by the user.
 ### IK-018 — Typical absence is a ~3 Hz generalised, frontally-maximal spike-wave discharge
 
 **Claim.** A typical absence discharge is **generalised** 3 Hz spike-and-slow-wave: bilateral and
-synchronous, present across the head, but **frontally maximal**. The ~3 Hz rate (typically 2.5–3.5
-Hz) is what separates typical absence from the ≤2.5 Hz *atypical* spike-wave of the epileptic
-encephalopathies. Scope: the discharge itself (rate, generalised distribution, frontal maximum) —
+synchronous, present across the head, but **frontally maximal**. The rate is about 3 Hz. It may begin a little faster, up to about 4 Hz in
+the first second or two, then slow towards about 2.5 Hz as the discharge ends, while the spike
+component becomes less prominent. Amplitude is typically high (about 200–300 µV). The
+established rate, about 3 Hz (range 2.5–4 Hz), is what separates typical absence from the
+≤2.5 Hz slow spike-wave of the epileptic encephalopathies. Scope: the discharge itself (rate, generalised distribution, frontal maximum) —
 its abrupt offset is [[IK-017]].
 
 **Observable.** State `awake`, toggle `absence-ictal`. Over the discharge, the Fz-AVG spike-wave
@@ -2051,7 +2220,9 @@ and 0.35), and O1 still carries real 2.5–3.5 Hz power. It is **frontally predo
 `reference-ipsi`: Fz-A1 carries at least 2.25× the 2.5–3.5 Hz power of O1-A1 (currently 7.79).
 ACNS 2021 §C.1.a calls a generalised pattern frontally predominant from a 50% voltage excess,
 which is 2.25× in power. Only rate, the generalised reach, and the frontal predominance are
-asserted.
+asserted. The generator drifts from 3.2 to about 2.5 Hz over the discharge (`ictal.ts`), but
+neither that drift nor the fading of the spike component is checked, and the spikes do not
+fade.
 
 **Mechanism.** *(non-binding)* Conventionally a thalamocortical generalised oscillation with a
 frontal-predominant scalp projection. Not asserted — the observable fixes rate and topography, not
@@ -2075,7 +2246,9 @@ montages on which predominance is judged; the ipsilateral ear is the one used he
 
 **Status.** enforced (automated) · **Source.** Claude, 2026-08-24 — drafted by the assistant at
 the user's request and approved in the batch this session; recording behaviour the validation
-battery guards. Clinical wording not yet independently confirmed by the user.
+battery guards. Rate and evolution updated 2026-12-21 from the 2025 ILAE seminar
+(Alcala-Zermeno et al., Epileptic Disord 2025;27:803–866, §4.3.1, Figure 29, Table 4), approved
+by the user 2026-12-21.
 
 ### IK-019 — A generalised tonic-clonic seizure evolves: recruiting → clonic slowing → post-ictal suppression
 
@@ -2158,11 +2331,14 @@ Cz took the ratio to **3.782**, and is the more faithful geometry besides.
 
 ### IK-020 — A focal seizure evolves in frequency over its course; it is not a fixed rhythm
 
-**Claim.** A focal (temporal or frontal) electrographic seizure **evolves in frequency** across
-the event rather than holding a single rate — this evolution, not any one frequency, is what marks
-it as ictal. A temporal-onset discharge's power shifts from a higher band at onset toward a lower
-band later; a frontal-onset discharge begins as low-voltage **fast** and evolves **downward** in
-frequency (the frontal-lobe-epilepsy hallmark). Scope: the fact of directional frequency evolution
+**Claim.** A focal electrographic seizure **evolves in frequency** across the event rather than
+holding one rate; this evolution, not any one frequency, marks it as ictal. The simulator's two
+focal toggles each show **one common onset pattern**: the temporal toggle's power moves from a
+higher band at onset to a lower one later, and the frontal toggle starts as low-voltage fast
+activity and slows. **These are examples, not lobe signatures.** No onset morphology is specific
+to a lobe: repetitive spiking, evolving rhythmic activity, low-voltage fast activity and
+electrodecrement can each arise from temporal or extratemporal cortex. The pattern may reflect
+the underlying pathology more than the lobe. Scope: the fact of directional frequency evolution
 on the involved chain; contralateral timing is [[IK-005]].
 
 **Observable.** Montage `reference-car`, state `awake`. Toggle `focal-temporal-ictal`: at T3-AVG
@@ -2183,7 +2359,56 @@ peak-frequency checks.
 
 **Status.** enforced (automated) · **Source.** Claude, 2026-08-24 — drafted by the assistant at
 the user's request and approved in the batch this session; recording behaviour the validation
-battery guards. Clinical wording not yet independently confirmed by the user.
+battery guards. Corrected 2026-12-21 by the owner: no onset morphology is lobe-specific
+(the 2025 ILAE seminar agrees, Table 5 and §4.4.2); the "frontal-lobe-epilepsy hallmark"
+wording is withdrawn. Checks unchanged. Approved by the user 2026-12-21.
+
+### IK-064 — A seizure is a clear change from the background that evolves; no single frequency or shape defines it
+
+**Claim.** An electrographic seizure is recognised by (1) a clear change from the preceding
+background in morphology and frequency, followed by (2) spatiotemporal evolution: change in
+amplitude, frequency and/or morphology over time, and spread of the field to neighbouring and
+later more distant electrodes. Onset and offset may each be abrupt or gradual, in focal and in
+generalised seizures alike. A typical absence starts and stops abruptly (IK-017, IK-018), and
+it is ictal with little spatial evolution; a gradual onset or offset of an absence points to
+an atypical absence. The pattern is called ictal only once artifact (movement, muscle,
+electrode; IK-059, IK-054, IK-063) and benign rhythmic variants (e.g. RMTD, IK-041) have been
+excluded: those may change suddenly but do not evolve. No particular onset frequency or
+morphology defines a seizure. The onset pattern varies with the region of onset and with the
+underlying pathology (e.g. hippocampal sclerosis, focal cortical dysplasia, tumour).
+
+Duration: the ACNS criterion applies. A pattern with definite evolution lasting 10 s or more
+is an electrographic seizure. A rhythmic pattern that changes in morphology and frequency and
+evolves in space and time but lasts **less than 10 s** is not dismissed. It is checked
+clinically, in particular by asking the patient about an aura, because a time-locked clinical
+correlate makes it a seizure whatever its duration.
+
+Frequency evolution of the two focal toggles is IK-020; ipsilateral-before-contralateral timing
+is IK-005.
+
+**Observable.** `bipolar-ap`, state `awake`, toggles `focal-temporal-ictal` and
+`focal-frontal-ictal` in turn. For each, the involved chain's rows differ in morphology and
+frequency from the same rows in the preceding background, and over the event the activity
+changes in amplitude and frequency and spreads beyond the onset rows. The two toggles start
+with visibly different onset patterns (region dependence). Toggle `absence-ictal` starts and
+stops abruptly. Pathology dependence, gradual onsets, atypical absence and sub-10 s events are
+not modelled. Falsified by an onset indistinguishable from the background, or a focal discharge
+that holds one amplitude, frequency and field throughout. Not checked by running it.
+
+**Mechanism.** *(non-binding)* Recruitment of progressively more cortex, and changing synchrony
+within it, are the usual explanations for evolution. Differences in onset pattern have been
+linked to the pathology and to the depth of the generator. Not asserted.
+
+**Check.** — (IK-020 and IK-005 guard frequency evolution and spread timing of the existing
+focal toggles, and IK-017 the abrupt absence offset; nothing yet checks a contrast between
+onset and background.)
+
+**Status.** unverified in code · **Source.** user (SKS), 2026-12-14; slides 1–2 of the owner's
+EEG deck (left PHR and left occipital onsets, which start with different patterns). Owner's
+additions 2026-12-14: onset and offset may be abrupt or gradual in focal and generalised
+seizures; gradual absence onset or offset indicates atypical absence; the ACNS 10 s criterion
+holds, and shorter evolving rhythmic patterns are checked clinically for an aura. Approved by
+the user 2026-12-14.
 
 ## 8. Non-epileptiform abnormalities
 
