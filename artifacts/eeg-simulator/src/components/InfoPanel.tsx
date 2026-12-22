@@ -8,6 +8,7 @@ import { MONTAGES } from '../utils/montages';
 import { CONDITION_LEVELS, RECIPES } from '../utils/recordingConditions';
 import { NOTCH_HZ, type ConditionLevel } from '../utils/simTypes';
 import { useEscape } from '../utils/escapeKey';
+import { Segmented } from './ui/ios';
 
 /**
  * The information panel for one toggle (owner, 2026-11-16): its name, an example
@@ -93,8 +94,10 @@ function TopBarInfo({ title, kicker, children, onClose }: { title: string; kicke
   );
 }
 
-export function InfoPanel({ id, onClose, conditions, sheet = false }: {
+export function InfoPanel({ id, onClose, conditions, on, onSetOn, sheet = false }: {
   id: string; onClose: () => void; conditions: ConditionLevel;
+  /** Whether this toggle is on the live page now, and the switch for it (artifacts only). */
+  on: boolean; onSetOn: (on: boolean) => void;
   /** Shown as a bottom sheet (the phone layout) rather than a side panel. */
   sheet?: boolean;
 }) {
@@ -166,6 +169,18 @@ export function InfoPanel({ id, onClose, conditions, sheet = false }: {
       <Header kicker={cat.name} title={pattern.name} color={color} onClose={onClose} />
 
       <div className="flex-1 overflow-y-auto ui-scroll px-5 py-4 space-y-5 pb-safe">
+        {/* The cause switched in and out of the live page, beside the text that says how to tell it. */}
+        {cat.id === 'artifacts' && (
+          <section className="space-y-1.5">
+            <h3 className="text-[13px] font-semibold text-ui-text">Compare on the live page</h3>
+            <Segmented ariaLabel="Compare on the live page" value={on} onChange={onSetOn}
+              options={[{ value: true, label: 'With it' }, { value: false, label: 'Without it' }]} />
+            <p className="text-[12px] pointer-coarse:text-[14px] leading-snug text-ui-text-2">
+              Only new paper changes, so both stay side by side as the page moves.
+            </p>
+          </section>
+        )}
+
         {/* Example */}
         {shot && (
           <figure className="space-y-1.5">

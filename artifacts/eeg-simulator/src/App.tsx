@@ -233,6 +233,13 @@ export default function App() {
   // The toggle whose information panel is open, if any.
   const [infoId, setInfoId] = useState<string | null>(null);
   const closeInfo = useCallback(() => setInfoId(null), []);
+  const infoOn = infoId != null && effectivePatterns.has(infoId);
+  // The panel's With/Without switch. A paused page would not show the change, so it resumes.
+  const setInfoOn = (on: boolean) => {
+    if (infoId == null || on === infoOn) return;
+    togglePattern(infoId);
+    setIsFrozen(false);
+  };
   const [headOpacity, setHeadOpacity] = useState(0.3);
   const [brainOpacity, setBrainOpacity] = useState(0.8);
 
@@ -493,7 +500,7 @@ export default function App() {
                 <>
                   {resizeHandle}
                   <Panel id="info" order={4} defaultSize={30} minSize={20}>
-                    <InfoPanel id={infoId} onClose={closeInfo} conditions={conditions} />
+                    <InfoPanel id={infoId} onClose={closeInfo} conditions={conditions} on={infoOn} onSetOn={setInfoOn} />
                   </Panel>
                 </>
               )}
@@ -586,7 +593,8 @@ export default function App() {
               </div>
             </Sheet>
             {infoId && !quizMode && (
-              <InfoPanel id={infoId} onClose={closeInfo} conditions={conditions} sheet />
+              <InfoPanel id={infoId} onClose={closeInfo} conditions={conditions} on={infoOn}
+                onSetOn={on => { setInfoOn(on); closeInfo(); closeSheet(); }} sheet />
             )}
           </>
         )}
