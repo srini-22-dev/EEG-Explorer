@@ -435,26 +435,73 @@ const rmtdR = rmtdSide('rmtd-r', mirrored(RMTD_FIELD));
 // cortical shell, 4 cm under the occiput, and reached the parietal electrodes at
 // 29-37% — so C3-P3 carried half of what P3-O1 did, against POSTS' 17%.
 //
-// Timing: a lambda wave follows a saccade, so they arrive irregularly. The gap
-// is drawn from an exponential (mean 0.6 s after each 0.3 s event, the legacy
-// rate of about one a second). It used to be 0.6-1.2 s uniform, which measured as
-// an interval CV of 0.15 — as regular as the periodic discharges.
+// Shape: "Diphasic sharp transient ... The main component is positive" (IFCN glossary),
+// "sharply contoured ... with a sail-like appearance" (learningeeg). Measured on
+// learningeeg's lambda figure (39 waves on T5-O1, 2026-12-23; medians): a rise of about
+// 50 ms to a sharp peak 54 ms wide at half height, a steep fall to an opposite phase
+// 0.65 of the peak 45 ms later, and a slower return, about 180 ms in all. Drawn at
+// 0.20-0.24 s, the short end of eegpedia's "200-300 msec", which the figure is just
+// under. Until 2026-12-23 it was half a sine over 0.2-0.3 s: one smooth hump, two to
+// four times as wide as the figure's wave and with no second phase.
+//
+// Size: "generally below 50 uV" (IFCN), taken peak to trough: 20-37 uV at the peak,
+// about 37 uV peak to trough on O1-AVG in the median. The spread is the figure's (10th to 90th
+// percentile 0.7-1.26 of the median). It was 37-62 uV at the peak.
+//
+// Timing: one wave per saccade ("time-locked to saccadic eye movements", IFCN), so they
+// come several a second and irregularly for as long as the eyes scan. The figure's
+// intervals: median 262 ms, quartiles 217 and 344, 90th percentile 552. Here each wave
+// is followed by an exponential gap (mean 0.08 s, at most 0.4 s). They were about 0.7 s
+// apart. The waves come in runs of scanning, 3-5 s, with a pause between; the figure
+// scans for its whole 14 s, so the run and pause lengths are a design, not a source's.
+// A run is one box, as for POSTS trains: an arrow on every wave would bury the trace.
 // ---------------------------------------------------------------------------
-type LambdaEvent = { amp: number; dur: number };
+type LambdaRun = { onsets: number[]; amps: number[]; durs: number[]; opps: number[] };
+
+const LAMBDA_RUN_S = 5;
+const LAMBDA_MAX_DUR_S = 0.24;
+
+/** One lambda wave: sharp positive peak at 0.27 of `dur`, opposite phase at 0.52, slow return. */
+function lambdaElement(t: number, amp: number, dur: number, opp: number): number {
+  if (t < 0 || t >= dur) return 0;
+  const peak = 0.27 * dur, trough = 0.52 * dur;
+  if (t < peak) return amp * Math.pow(t / peak, 1.3);
+  if (t < trough) {
+    return amp * (1 - (1 + opp) * Math.pow(Math.sin((Math.PI / 2) * (t - peak) / (trough - peak)), 1.5));
+  }
+  return -amp * opp * Math.cos((Math.PI / 2) * (t - trough) / (dur - trough)) ** 2;
+}
 
 const lambda: PatternSourceDescriptor = {
   id: 'lambda',
   toggles: ['lambda'],
   spec: synchronousPatches('lambda', OCCIPITAL, { extent: 0.3 }),
   make(seed, dt) {
-    const ts = new TransientSource<LambdaEvent>(seed, dt, {
-      schedule: { kind: 'renewal', meanInterval: 0.6 },
-      // "Amplitude: 50 microV. Duration 200-300 msec" (eegpedia, Lambda waves). It
-      // was 60 uV over 120-180 ms, briefer than the range given for it.
-      duration: 0.3,
-      onset: (g) => ({ amp: jit(g, 1, 0.25), dur: g.range(0.2, 0.3) }),
-      mark: (e) => ({ dur: e.dur }),
-      morphology: (t, e) => (t < e.dur ? 50 * e.amp * Math.sin(Math.PI * t / e.dur) : 0),
+    const ts = new TransientSource<LambdaRun>(seed, dt, {
+      schedule: { kind: 'periodic', period: 0.8, jitterFrac: 0.5 },
+      duration: LAMBDA_RUN_S + LAMBDA_MAX_DUR_S,
+      onset: (g) => {
+        const run = g.range(3, LAMBDA_RUN_S);
+        const e: LambdaRun = { onsets: [], amps: [], durs: [], opps: [] };
+        for (let t = 0; t < run;) {
+          const dur = g.range(0.2, LAMBDA_MAX_DUR_S);
+          e.onsets.push(t);
+          e.amps.push(g.range(20, 37));
+          e.durs.push(dur);
+          e.opps.push(g.range(0.45, 0.8));
+          t += dur + Math.min(0.4, g.exponential(0.08));
+        }
+        return e;
+      },
+      mark: (e) => {
+        const last = e.onsets.length - 1;
+        return { dur: LAMBDA_MAX_DUR_S, span: e.onsets[last] + e.durs[last] };
+      },
+      morphology: (t, e) => {
+        let v = 0;
+        for (let k = 0; k < e.onsets.length; k++) v += lambdaElement(t - e.onsets[k], e.amps[k], e.durs[k], e.opps[k]);
+        return v;
+      },
     });
     return asGenerator(ts);
   },
