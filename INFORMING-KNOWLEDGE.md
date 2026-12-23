@@ -7,7 +7,7 @@ This file is not documentation of how the code works — the engine source (`src
 that. This is a list of things that must remain **true of the output**, whatever the
 implementation happens to be.
 
-> **70 entries · highest ID `IK-070` · 45 enforced by an automated check, 25 unverified in code.**
+> **71 entries · highest ID `IK-071` · 46 enforced by an automated check, 25 unverified in code.**
 
 ---
 
@@ -2042,6 +2042,40 @@ spike-and-slow-wave"; learningeeg (Pediatric): "rather high amplitude, spike-lik
 exist within the PDR and similarly attenuate with eye opening"; SCORE study: "Browsing the entire
 recording the two phenomena … are usually observed several times, dissociated from each other". The
 shares, the size and the waves' surface-negative polarity are a design; no source gives them. Approved by the user 2026-10-27.
+
+### IK-071 — Lambda waves are sharp, diphasic occipital waves, several a second while the eyes scan
+
+**Claim.** Lambda waves are sharply contoured, "sail-like" diphasic transients over both occipital
+regions, seen awake with the eyes open during visual scanning. The main component is
+surface-positive and is followed by a smaller negative one. They are generally under 50 µV. While
+scanning continues they recur several times a second, at irregular intervals.
+
+**Observable.** State `awake`, toggles `lambda` and `eyes-open`, isolated contribution over 120 s.
+On `bipolar-ap` they sit on P3-O1, T5-O1, P4-O2 and T6-O2, main wave **up** (O1/O2 are input 2);
+on `reference-car` it points **down** at O1-AVG ([[IK-008]]). On T5-O1, medians: width at half
+height 36–72 ms (currently 48); opposite phase 0.42–0.82 of the peak (currently 0.67); peak to
+trough 27–72 ms (currently 56); interval 217–344 ms (currently 276). On O1-AVG, median peak to
+trough 20–50 µV (currently 37). C3-P3 carries at most 0.35 of P3-O1 (currently 0.19). Closing the
+eyes switches them off.
+
+**Mechanism.** *(non-binding)* Time-locked to saccades; plausibly a visual evoked response to the
+new image after each one.
+
+**Check.** `validateEngine.ts` — `check('lambda width at half height, median (LEARNINGEEG figure:
+54 ms)', …)`, `check('lambda opposite phase after the peak / the peak, median (IFCN "diphasic";
+LEARNINGEEG figure: 0.65)', …)`, `check('lambda peak to trough, median (LEARNINGEEG figure: 45
+ms)', …)`, `check('lambda interval within a run, median (LEARNINGEEG figure: 262 ms)', …)`,
+`check('lambda O1-AVG peak to trough, median (IFCN: "generally below 50 uV")', …)`,
+`check('lambda field C3-P3 / P3-O1 (LEARNINGEEG: "very occipitally focused"; measured 0.51 before
+the fix)', …)`, `check('toggle rules: closing the eyes switches Lambda off', …)`.
+
+**Status.** enforced (automated) · **Source.** Claude, 2026-12-23 — IFCN glossary: "Diphasic sharp
+transient", "The main component is positive relative to other areas", "Time-locked to saccadic eye
+movements", "generally below 50 µV"; learningeeg (Normal Variants): "bilateral, symmetric sharply
+contoured positive occipital waves with a sail-like appearance". Widths, phase ratio and intervals
+are from 39 waves traced on learningeeg's one lambda figure, which has no µV calibration. The
+3–5 s runs, the pauses between them and the 20 µV floor are designs; no source gives them.
+Approved by the user 2026-12-23.
 
 ## 6. Interictal epileptiform activity
 
