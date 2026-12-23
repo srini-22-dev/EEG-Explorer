@@ -303,7 +303,6 @@ const sleepBase = () => (baseRun ??= runEngineState(180, SLEEP_OPTS, 'awake', []
 export const base = { get eng() { return sleepBase().eng; }, get data() { return sleepBase().data; } };
 export const baseCzSigma = () => bandPower(cz(base.data, base.eng), 12, 15);
 export const baseCzP2p = () => pctP2p(cz(base.data, base.eng));
-export const baseO1P2p = () => pctP2p(o1c(base.data, base.eng));
 
 // A source's own contribution at an electrode = band power with the toggle on
 // minus off, at the same seed (the neural background is byte-identical between

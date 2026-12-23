@@ -5,7 +5,7 @@ import { MONTAGES } from '../../../artifacts/eeg-simulator/src/utils/montages';
 import { commonAverage, computeChannelVoltage } from '../../../artifacts/eeg-simulator/src/utils/computeChannel';
 import { welch, spectralPeak } from '../dsp';
 import { quizPage, effective } from '../../../artifacts/eeg-simulator/src/utils/toggleRules';
-import { ANTERIOR_SITES, FS, IPSI_EAR, POSTERIOR_SITES, SLEEP_OPTS, absPeak, check, displayContribAll, eventIntervals, largestSideDifference, largestStep, meanPeakAt, rmsOf, runEngineState, section, step, runDisplay } from './harness';
+import { ANTERIOR_SITES, FS, IPSI_EAR, POSTERIOR_SITES, SLEEP_OPTS, absPeak, check, displayContrib, displayContribAll, eventIntervals, largestSideDifference, largestStep, meanPeakAt, rmsOf, runEngineState, section, step, runDisplay } from './harness';
 
 // ===========================================================================
 // Step 25 — fields and timing against learningeeg.com (audit of 2026-10-12)
@@ -367,6 +367,46 @@ section('\nLambda: occipital like POSTS, and not periodic:', () => {
     absPeak(bip['C3-P3']) / absPeak(bip['P3-O1']), 0, 0.35);
   check('lambda largest change between consecutive intervals (LEARNINGEEG: not periodic beyond 50%)',
     largestStep(eventIntervals(bip['P3-O1'], 0.4, 0.2)), 0.5, Infinity);
+});
+
+// Source: learningeeg's lambda figure (Normal Variants, "lambda-waves-at-10uV-2"), traced
+// 2026-12-23: 39 waves on T5-O1, 110.6 px/s from its 1 s gridlines, 9 ms a pixel, page
+// uncalibrated in uV so only ratios and times are taken. 10th / 50th / 90th percentile:
+// width at half height 45 / 54 / 63 ms; opposite phase after the peak 0.42 / 0.65 / 0.82
+// of it; peak to trough 36 / 45 / 63 ms; interval 145 / 262 / 552 ms (quartiles 217,
+// 344). The bounds are those percentiles, a pixel wider on the times. IFCN glossary:
+// "Diphasic sharp transient", "main component is positive", "generally below 50 uV".
+section('\nLambda: sharp, diphasic, several a second while scanning (learningeeg figure; IFCN):', () => {
+  const bip = displayContribAll('bipolar-ap', 'awake', 'lambda', 120, 20);
+  const o1 = displayContrib('reference-car', 'awake', 'lambda', 'O1-AVG', 120, 20);
+  const med = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  // Up on T5-O1 (O1 is input 2), so read the row upside down.
+  const x = bip['T5-O1'].map((v) => -v);
+  const top = absPeak(x);
+  const pk: number[] = [];
+  const near = Math.round(0.08 * FS);
+  for (let i = near; i < x.length - near; i++) {
+    if (x[i] >= 0.3 * top && x[i] === Math.max(...x.slice(i - near, i + near + 1))) pk.push(i);
+  }
+  const half: number[] = [], opp: number[] = [], fall: number[] = [], size: number[] = [];
+  for (const i of pk) {
+    let a = i, b = i;
+    while (a > 0 && x[a] > x[i] / 2) a--;
+    while (b < x.length - 1 && x[b] > x[i] / 2) b++;
+    half.push(((b - a) / FS) * 1000);
+    let t = i;
+    for (let j = i; j < Math.min(x.length, i + Math.round(0.13 * FS)); j++) if (x[j] < x[t]) t = j;
+    opp.push(-x[t] / x[i]);
+    fall.push(((t - i) / FS) * 1000);
+    size.push(o1[i] - o1[t]);
+  }
+  check('lambda waves measured on T5-O1', pk.length, 100, 1e6);
+  check('lambda width at half height, median (LEARNINGEEG figure: 54 ms)', med(half), 36, 72, ' ms');
+  check('lambda opposite phase after the peak / the peak, median (IFCN "diphasic"; LEARNINGEEG figure: 0.65)', med(opp), 0.42, 0.82);
+  check('lambda peak to trough, median (LEARNINGEEG figure: 45 ms)', med(fall), 27, 72, ' ms');
+  check('lambda interval within a run, median (LEARNINGEEG figure: 262 ms)',
+    med(pk.slice(1).map((p, i) => ((p - pk[i]) / FS) * 1000)), 217, 344, ' ms');
+  check('lambda O1-AVG peak to trough, median (IFCN: "generally below 50 uV")', med(size), 20, 50, ' uV');
 });
 
 // Sources: learningeeg — "posterior quadrants"; StatPearls NBK555899 — the

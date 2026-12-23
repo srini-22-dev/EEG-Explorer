@@ -1,5 +1,5 @@
 import type { PatientState } from '../../../artifacts/eeg-simulator/src/utils/simTypes';
-import { SLEEP_OPTS, absPeak, bandPower, base, baseCzP2p, baseO1P2p, check, contrib, o1c, pctP2p, runEngineState, section, step } from './harness';
+import { SLEEP_OPTS, absPeak, bandPower, base, baseCzP2p, check, contrib, o1c, pctP2p, runEngineState, section, step } from './harness';
 
 step('\n=== Step 13: normal variants (pattern sources) ===\n');
 
@@ -69,8 +69,12 @@ section('\nRMTD (monomorphic ~6 Hz, temporal, drowsy only):', () => {
 
 section('\nLambda waves (occipito-parietal positive transients):', () => {
   const l = runEngineState(180, SLEEP_OPTS, 'awake', ['lambda']);
-  const o1P2p = pctP2p(o1c(l.data, l.eng));
-  check('O1 p2p, lambda on / off', o1P2p / baseO1P2p(), 1.2, 50);
+  // Eyes open on both sides: lambda needs them open (toggleRules.ts), so the alpha it
+  // stands out from is the blocked one. Until 2026-12-23 this ran with the eyes closed,
+  // a page the app cannot show.
+  const lOpen = runEngineState(180, SLEEP_OPTS, 'awake', ['eyes-open', 'lambda']);
+  const open = runEngineState(180, SLEEP_OPTS, 'awake', ['eyes-open']);
+  check('O1 p2p, lambda on / off', pctP2p(o1c(lOpen.data, lOpen.eng)) / pctP2p(o1c(open.data, open.eng)), 1.2, 50);
   check('lambda contribution O1 / Cz (posterior-max)',
     contrib(l, 'O1', 4, 10) / contrib(l, 'Cz', 4, 10), 1.0, 1e6);
 });

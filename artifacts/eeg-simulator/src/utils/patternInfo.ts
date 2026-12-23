@@ -59,7 +59,7 @@ export const PATTERN_INFO: Record<string, PatternInfo> = {
     seenIn: 'Drowsiness and light sleep, occasionally relaxed wakefulness, in adolescents and adults. The lack of evolution is what separates it from a temporal lobe seizure; it is benign.',
   },
   'lambda': {
-    summary: 'Occipital sharp transients, surface-positive like POSTS, time-locked to saccades while the eyes scan a patterned visual field. They point down on a referential row and up on the double banana, and are usually bilateral, often asymmetric.',
+    summary: 'Occipital sharp transients, surface-positive like POSTS, time-locked to saccades while the eyes scan a patterned visual field, so several come each second. Each is sharp and diphasic, "sail-like": a pointed positive wave, then a smaller negative one, generally under 50 µV. The main wave points down on a referential row and up on the double banana. They are bilateral, though one side can be larger.',
     seenIn: 'Wakefulness with the eyes open and looking at something with detail (reading, a busy scene); they vanish with the eyes closed or on a blank field. Most common in children and young adults; their sleep counterpart is POSTS.',
   },
   'pswy': {
